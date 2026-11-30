@@ -1,0 +1,601 @@
+package com.nex.player
+
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.Audiotrack
+import androidx.compose.material.icons.filled.Forward10
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PictureInPictureAlt
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.RepeatOne
+import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material.icons.filled.Replay10
+import androidx.compose.material.icons.filled.ScreenRotation
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.Tracks
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.VideoSize
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
+import androidx.media3.ui.SubtitleView
+import kotlinx.coroutines.delay
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+private class Osd(val text: String, val ms: Long = 900)
+
+private val RESIZE_MODES = intArrayOf(
+    AspectRatioFrameLayout.RESIZE_MODE_FIT,
+    AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
+    AspectRatioFrameLayout.RESIZE_MODE_FILL,
+)
+private val RESIZE_NAMES = listOf("Pas layar", "Isi layar (crop)", "Regang")
+private val SPEEDS = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 3f)
+
+@Composable
+fun PlayerScreen(act: PlayerActivity, exo: ExoPlayer) {
+    val ctx = LocalContext.current
+
+    var isPlaying by remember { mutableStateOf(exo.isPlaying) }
+    var state by remember { mutableIntStateOf(exo.playbackState) }
+    var pos by remember { mutableLongStateOf(exo.currentPosition) }
+    var dur by remember { mutableLongStateOf(0L) }
+    var title by remember { mutableStateOf(exo.currentMediaItem?.mediaMetadata?.title?.toString().orEmpty()) }
+    var tracks by remember { mutableStateOf(exo.currentTracks) }
+    var controls by remember { mutableStateOf(true) }
+    var touch by remember { mutableIntStateOf(0) }
+    var locked by remember { mutableStateOf(false) }
+    var scrubbing by remember { mutableStateOf(false) }
+    var resize by remember { mutableIntStateOf(0) }
+    var speed by remember { mutableFloatStateOf(1f) }
+    var repeat by remember { mutableIntStateOf(exo.repeatMode) }
+    var osd by remember { mutableStateOf(Osd("")) }
+    var dialog by remember { mutableIntStateOf(0) } // 1 audio, 2 subtitle, 3 speed, 4 aspek
+    var abA by remember { mutableLongStateOf(-1L) }
+    var abB by remember { mutableLongStateOf(-1L) }
+    var subScale by remember { mutableIntStateOf(Prefs.subScale) }
+
+    DisposableEffect(exo) {
+        val l = object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying_: Boolean) { isPlaying = isPlaying_ }
+            override fun onPlaybackStateChanged(playbackState: Int) { state = playbackState }
+            override fun onTracksChanged(t: Tracks) { tracks = t }
+            override fun onVideoSizeChanged(videoSize: VideoSize) { act.autoOrient(videoSize.width, videoSize.height) }
+            override fun onPlayerError(error: PlaybackException) {
+                osd = Osd("Gagal memutar (${error.errorCodeName})", 2500)
+                controls = true
+            }
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                title = mediaItem?.mediaMetadata?.title?.toString().orEmpty()
+                abA = -1L; abB = -1L
+                if (mediaItem != null) {
+                    Prefs.markPlayed(mediaItem.mediaId)
+                    val byUser = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
+                        reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK
+                    if (Prefs.autoResume && byUser) {
+                        val r = Prefs.getResume(mediaItem.mediaId)
+                        if (r > 0) exo.seekTo(r)
+                    }
+                }
+            }
+        }
+        exo.addListener(l)
+        onDispose { exo.removeListener(l) }
+    }
+
+    LaunchedEffect(exo) {
+        var n = 0
+        while (true) {
+            if (!scrubbing) {
+                pos = exo.currentPosition
+                val d = exo.duration
+                dur = if (d == C.TIME_UNSET) 0L else d
+            }
+            if (abA >= 0 && abB > abA && exo.currentPosition >= abB) exo.seekTo(abA)
+            if (++n % 40 == 0 && exo.isPlaying) act.saveResume()
+            delay(250)
+        }
+    }
+
+    LaunchedEffect(controls, isPlaying, touch, dialog, scrubbing) {
+        if (controls && isPlaying && dialog == 0 && !scrubbing) {
+            delay(3500)
+            controls = false
+        }
+    }
+    LaunchedEffect(osd) {
+        if (osd.text.isNotEmpty()) {
+            delay(osd.ms)
+            osd = Osd("")
+        }
+    }
+
+    fun togglePlay() {
+        if (exo.playbackState == Player.STATE_ENDED) {
+            exo.seekTo(0); exo.play()
+        } else if (exo.isPlaying) exo.pause() else exo.play()
+    }
+    fun seekBy(delta: Long) {
+        val target = (exo.currentPosition + delta).coerceAtLeast(0L).let { if (dur > 0) it.coerceAtMost(dur) else it }
+        exo.seekTo(target)
+        pos = target
+        osd = Osd(if (delta > 0) "+${delta / 1000}s" else "${delta / 1000}s")
+    }
+
+    val subPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            addSubtitle(ctx, exo, uri)
+            osd = Osd("Subtitle dimuat")
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        AndroidView(
+            factory = { c ->
+                PlayerView(c).apply {
+                    useController = false
+                    setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+                    player = exo
+                }
+            },
+            update = {
+                it.resizeMode = RESIZE_MODES[resize]
+                it.subtitleView?.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * subScale / 100f)
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        // ---- area gestur ----
+        if (!act.inPip) {
+            Box(
+                Modifier.fillMaxSize()
+                    .pointerInput(locked) {
+                        detectTapGestures(
+                            onTap = { controls = !controls; touch++ },
+                            onDoubleTap = { o ->
+                                if (!locked) {
+                                    val w = size.width
+                                    when {
+                                        o.x < w / 3f -> seekBy(-10_000)
+                                        o.x > w * 2f / 3f -> seekBy(10_000)
+                                        else -> togglePlay()
+                                    }
+                                }
+                            },
+                        )
+                    }
+                    .pointerInput(locked) {
+                        if (locked) return@pointerInput
+                        var mode = 0 // 1 kecerahan, 2 volume, 3 geser waktu
+                        var acc = Offset.Zero
+                        var startX = 0f
+                        var startPos = 0L
+                        var target = 0L
+                        var level = 0f
+                        detectDragGestures(
+                            onDragStart = { o -> startX = o.x; mode = 0; acc = Offset.Zero },
+                            onDragEnd = {
+                                if (mode == 3) { exo.seekTo(target); scrubbing = false }
+                                mode = 0
+                            },
+                            onDragCancel = {
+                                if (mode == 3) scrubbing = false
+                                mode = 0
+                            },
+                            onDrag = { change, d ->
+                                change.consume()
+                                acc += d
+                                if (mode == 0) {
+                                    if (max(abs(acc.x), abs(acc.y)) > 28f) {
+                                        mode = if (abs(acc.x) > abs(acc.y)) 3
+                                        else if (startX < size.width / 2f) 1 else 2
+                                        when (mode) {
+                                            1 -> level = act.brightness()
+                                            2 -> level = act.volumeLevel()
+                                            else -> { startPos = exo.currentPosition; target = startPos; scrubbing = true }
+                                        }
+                                        acc = Offset.Zero
+                                    }
+                                } else when (mode) {
+                                    1 -> {
+                                        level = (level - d.y / size.height * 1.3f).coerceIn(0.02f, 1f)
+                                        act.setBrightness(level)
+                                        osd = Osd("Kecerahan ${(level * 100).roundToInt()}%")
+                                    }
+                                    2 -> {
+                                        level = (level - d.y / size.height * 1.3f).coerceIn(0f, 1f)
+                                        act.setVolumeLevel(level)
+                                        osd = Osd("Volume ${(level * 100).roundToInt()}%")
+                                    }
+                                    else -> {
+                                        val maxT = max(dur, 0L)
+                                        target = (startPos + acc.x / size.width * 120_000f).toLong().coerceIn(0L, maxT)
+                                        pos = target
+                                        val diff = (target - startPos) / 1000
+                                        osd = Osd("${fmtTime(target)}  (${if (diff >= 0) "+" else ""}${diff}s)")
+                                    }
+                                }
+                            },
+                        )
+                    }
+            )
+        }
+
+        if (state == Player.STATE_BUFFERING && !act.inPip) {
+            CircularProgressIndicator(Modifier.align(Alignment.Center).size(44.dp), color = Color.White)
+        }
+
+        if (osd.text.isNotEmpty() && !act.inPip) {
+            Surface(
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 28.dp),
+                shape = RoundedCornerShape(20.dp),
+                color = Color(0xE60B1020),
+            ) {
+                Text(
+                    osd.text, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+        }
+
+        // ---- tombol buka kunci ----
+        AnimatedVisibility(
+            visible = locked && controls && !act.inPip,
+            modifier = Modifier.align(Alignment.CenterStart).windowInsetsPadding(WindowInsets.displayCutout),
+            enter = fadeIn(), exit = fadeOut(),
+        ) {
+            Box(
+                Modifier.padding(16.dp).size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)
+                    .clickable { locked = false; osd = Osd("Terbuka"); touch++ },
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Filled.Lock, "Buka kunci", tint = Color.White) }
+        }
+
+        // ---- kontrol ----
+        AnimatedVisibility(
+            visible = controls && !locked && !act.inPip,
+            enter = fadeIn(), exit = fadeOut(),
+        ) {
+            Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout)) {
+                // atas
+                Row(
+                    Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                        .background(Brush.verticalGradient(listOf(Color(0xCC000000), Color.Transparent)))
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CtlButton(Icons.AutoMirrored.Filled.ArrowBack, "Kembali") { act.finish() }
+                    Text(
+                        title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
+                    )
+                    CtlButton(Icons.Filled.Audiotrack, "Audio") { dialog = 1 }
+                    CtlButton(Icons.Filled.Subtitles, "Subtitle") { dialog = 2 }
+                }
+
+                // tengah
+                Row(
+                    Modifier.align(Alignment.Center),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
+                    CtlButton(Icons.Filled.Replay10, "Mundur 10 detik", 40.dp) { seekBy(-10_000); touch++ }
+                    CtlButton(Icons.Filled.SkipPrevious, "Sebelumnya", 40.dp) {
+                        if (exo.hasPreviousMediaItem()) exo.seekToPreviousMediaItem() else exo.seekTo(0)
+                        touch++
+                    }
+                    Box(
+                        Modifier.size(68.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)
+                            .clickable { togglePlay(); touch++ },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            when {
+                                state == Player.STATE_ENDED -> Icons.Filled.Replay
+                                isPlaying -> Icons.Filled.Pause
+                                else -> Icons.Filled.PlayArrow
+                            },
+                            "Putar/Jeda", tint = Color.White, modifier = Modifier.size(40.dp),
+                        )
+                    }
+                    CtlButton(Icons.Filled.SkipNext, "Berikutnya", 40.dp) {
+                        if (exo.hasNextMediaItem()) exo.seekToNextMediaItem()
+                        touch++
+                    }
+                    CtlButton(Icons.Filled.Forward10, "Maju 10 detik", 40.dp) { seekBy(10_000); touch++ }
+                }
+
+                // bawah
+                Column(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000))))
+                        .padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 8.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(fmtTime(pos), color = Color.White, fontSize = 12.sp)
+                        Slider(
+                            value = if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f,
+                            onValueChange = { scrubbing = true; pos = (it * dur).toLong() },
+                            onValueChangeFinished = { exo.seekTo(pos); scrubbing = false; touch++ },
+                            colors = SliderDefaults.colors(
+                                thumbColor = MaterialTheme.colorScheme.primary,
+                                activeTrackColor = MaterialTheme.colorScheme.primary,
+                                inactiveTrackColor = Color.White.copy(alpha = 0.3f),
+                            ),
+                            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                        )
+                        Text(fmtTime(dur), color = Color.White, fontSize = 12.sp)
+                    }
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CtlButton(Icons.Filled.LockOpen, "Kunci layar") { locked = true; controls = true; osd = Osd("Layar terkunci") }
+                        CtlButton(Icons.Filled.AspectRatio, "Rasio layar") { dialog = 4 }
+                        Text(
+                            "${if (speed % 1f == 0f) speed.toInt().toString() else speed.toString()}x",
+                            color = if (speed != 1f) Color(0xFF7FA8FF) else Color.White,
+                            fontWeight = FontWeight.Bold, fontSize = 15.sp,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { dialog = 3 }.padding(horizontal = 10.dp, vertical = 8.dp),
+                        )
+                        CtlButton(
+                            if (repeat == Player.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
+                            "Ulangi", tint = if (repeat != Player.REPEAT_MODE_OFF) Color(0xFF7FA8FF) else Color.White,
+                        ) {
+                            repeat = (repeat + 1) % 3
+                            exo.repeatMode = repeat
+                            Prefs.loop = repeat
+                            osd = Osd(listOf("Ulangi: mati", "Ulangi: satu video", "Ulangi: semua")[repeat])
+                        }
+                        Text(
+                            "A-B",
+                            color = if (abA >= 0) Color(0xFF7FA8FF) else Color.White,
+                            fontWeight = FontWeight.Bold, fontSize = 15.sp,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
+                                when {
+                                    abA < 0 -> { abA = exo.currentPosition; osd = Osd("Titik A ${fmtTime(abA)}") }
+                                    abB < 0 -> {
+                                        if (exo.currentPosition > abA + 500) {
+                                            abB = exo.currentPosition; osd = Osd("Ulang A–B aktif")
+                                        } else osd = Osd("Titik B harus setelah A")
+                                    }
+                                    else -> { abA = -1; abB = -1; osd = Osd("A–B dimatikan") }
+                                }
+                                touch++
+                            }.padding(horizontal = 10.dp, vertical = 8.dp),
+                        )
+                        CtlButton(Icons.Filled.ScreenRotation, "Putar layar") { act.toggleOrientation() }
+                        CtlButton(Icons.Filled.PictureInPictureAlt, "PiP") { act.enterPip() }
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- dialog ----
+    when (dialog) {
+        1 -> {
+            val list = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+                .flatMap { g -> (0 until g.length).filter { g.isTrackSupported(it) }.map { g to it } }
+            val labels = if (list.isEmpty()) listOf("Tidak ada track audio")
+            else list.mapIndexed { n, (g, i) -> trackLabel(g.getTrackFormat(i), n + 1, true) }
+            ChoiceDialog(
+                "Track audio", labels, list.indexOfFirst { (g, i) -> g.isTrackSelected(i) },
+                onSelect = { n ->
+                    if (list.isNotEmpty()) {
+                        val (g, i) = list[n]
+                        exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+                            .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, i)).build()
+                    }
+                    dialog = 0
+                },
+                onDismiss = { dialog = 0 },
+            )
+        }
+        2 -> {
+            val list = tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
+                .flatMap { g -> (0 until g.length).filter { g.isTrackSupported(it) }.map { g to it } }
+            val disabled = exo.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)
+            val labels = listOf("Matikan subtitle") +
+                list.mapIndexed { n, (g, i) -> trackLabel(g.getTrackFormat(i), n + 1, false) } +
+                listOf("Muat file subtitle…")
+            val sel = if (disabled) 0 else list.indexOfFirst { (g, i) -> g.isTrackSelected(i) }.let { if (it < 0) 0 else it + 1 }
+            ChoiceDialog(
+                "Subtitle", labels, sel,
+                onSelect = { n ->
+                    when {
+                        n == 0 -> exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+                            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+                        n == labels.lastIndex -> subPicker.launch(arrayOf("*/*"))
+                        else -> {
+                            val (g, i) = list[n - 1]
+                            exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+                                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                                .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, i)).build()
+                        }
+                    }
+                    dialog = 0
+                },
+                onDismiss = { dialog = 0 },
+                extra = {
+                    Text("Ukuran subtitle: $subScale%", fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+                    Slider(
+                        value = subScale.toFloat(),
+                        onValueChange = { subScale = it.roundToInt() },
+                        onValueChangeFinished = { Prefs.subScale = subScale },
+                        valueRange = 50f..250f,
+                    )
+                },
+            )
+        }
+        3 -> ChoiceDialog(
+            "Kecepatan", SPEEDS.map { "${it}x" }, SPEEDS.indexOf(speed),
+            onSelect = { n -> speed = SPEEDS[n]; exo.setPlaybackSpeed(speed); osd = Osd("Kecepatan ${speed}x"); dialog = 0 },
+            onDismiss = { dialog = 0 },
+        )
+        4 -> ChoiceDialog(
+            "Rasio layar", RESIZE_NAMES, resize,
+            onSelect = { n -> resize = n; osd = Osd(RESIZE_NAMES[n]); dialog = 0 },
+            onDismiss = { dialog = 0 },
+        )
+    }
+}
+
+@Composable
+private fun CtlButton(
+    icon: ImageVector,
+    desc: String,
+    size: androidx.compose.ui.unit.Dp = 24.dp,
+    tint: Color = Color.White,
+    onClick: () -> Unit,
+) {
+    IconButton(onClick = onClick) { Icon(icon, desc, tint = tint, modifier = Modifier.size(size)) }
+}
+
+@Composable
+private fun ChoiceDialog(
+    title: String,
+    options: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    onDismiss: () -> Unit,
+    extra: (@Composable () -> Unit)? = null,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Tutup") } },
+        title = { Text(title) },
+        text = {
+            Column {
+                LazyColumn(Modifier.heightIn(max = 220.dp)) {
+                    itemsIndexed(options) { i, o ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { onSelect(i) }.padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = i == selected, onClick = { onSelect(i) })
+                            Spacer(Modifier.width(6.dp))
+                            Text(o, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+                extra?.invoke()
+            }
+        },
+    )
+}
+
+private fun trackLabel(f: Format, n: Int, audio: Boolean): String {
+    val lang = f.language?.takeIf { it.isNotBlank() && it != "und" }
+        ?.let { Locale.forLanguageTag(it).displayLanguage }?.takeIf { it.isNotBlank() }
+    val name = f.label ?: lang ?: "Track $n"
+    return if (audio && f.channelCount > 0) "$name • ${f.channelCount}ch" else name
+}
+
+private fun addSubtitle(ctx: Context, exo: ExoPlayer, uri: Uri) {
+    var name = "subtitle"
+    runCatching {
+        ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) name = it.getString(0) ?: name
+        }
+    }
+    val mime = when (name.substringAfterLast('.', "").lowercase()) {
+        "vtt" -> MimeTypes.TEXT_VTT
+        "ass", "ssa" -> MimeTypes.TEXT_SSA
+        "ttml", "xml", "dfxp" -> MimeTypes.APPLICATION_TTML
+        else -> MimeTypes.APPLICATION_SUBRIP
+    }
+    val conf = MediaItem.SubtitleConfiguration.Builder(uri)
+        .setMimeType(mime)
+        .setLabel(name)
+        .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+        .build()
+    val idx = exo.currentMediaItemIndex
+    val p = exo.currentPosition
+    val list = (0 until exo.mediaItemCount).map { exo.getMediaItemAt(it) }.toMutableList()
+    list[idx] = list[idx].buildUpon().setSubtitleConfigurations(listOf(conf)).build()
+    exo.setMediaItems(list, idx, p)
+    exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
+}
