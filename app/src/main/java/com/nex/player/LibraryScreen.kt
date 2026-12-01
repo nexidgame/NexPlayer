@@ -491,7 +491,7 @@ fun LibraryScreen(
                         }
                     },
                 )
-                if (folderId == null && !searching && !selecting && tab != 1) {
+                if (folderId == null && !searching && tab != 1) {
                     ChipsRow(tab) { i -> clearSel(); tab = if (tab == i) 0 else i }
                 }
             }
