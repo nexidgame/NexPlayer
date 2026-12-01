@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -871,14 +872,18 @@ private fun FolderRow(
                 )
             }
             if (newCount > 0) {
+                val label = if (newCount > 99) "99+" else "$newCount"
+                // lencana membesar menjadi kapsul untuk "99+" agar angkanya tetap pas di dalam lingkaran merah
                 Box(
-                    Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = 2.dp).size(21.dp)
-                        .background(NexColors.Badge, CircleShape),
+                    Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = 2.dp)
+                        .defaultMinSize(minWidth = 21.dp, minHeight = 21.dp)
+                        .background(NexColors.Badge, RoundedCornerShape(11.dp))
+                        .padding(horizontal = if (label.length > 2) 5.dp else 0.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        if (newCount > 99) "99+" else "$newCount", color = Color.White,
-                        fontSize = if (newCount > 99) 8.sp else 11.sp, fontWeight = FontWeight.Bold,
+                        label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                        lineHeight = 12.sp, textAlign = TextAlign.Center, maxLines = 1, softWrap = false,
                     )
                 }
             }
