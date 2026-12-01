@@ -84,6 +84,7 @@ class PlayerActivity : ComponentActivity() {
             MediaItem.Builder()
                 .setUri(it.uri)
                 .setMediaId(it.uri.toString())
+                .setSubtitleConfigurations(subtitleConfigs(it.subs))
                 .setMediaMetadata(MediaMetadata.Builder().setTitle(it.title).build())
                 .build()
         }

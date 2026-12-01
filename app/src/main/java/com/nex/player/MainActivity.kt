@@ -66,7 +66,7 @@ class MainActivity : ComponentActivity() {
                     onOpenFile = { openFile.launch(arrayOf("video/*", "audio/*")) },
                     initialPlaylist = initialPlaylist,
                     onPlay = { list, index, decoder ->
-                        PlaylistHolder.items = list.map { PlayItem(it.uri, it.title) }
+                        PlaylistHolder.items = list.map { PlayItem(it.uri, it.title, it.subs) }
                         startActivity(
                             Intent(this, PlayerActivity::class.java)
                                 .putExtra("index", index)

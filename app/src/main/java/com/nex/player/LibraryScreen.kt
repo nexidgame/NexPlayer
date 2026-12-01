@@ -908,8 +908,12 @@ private fun VideoRow(
     val resume = remember(tick, v.key) { Prefs.getResume(v.key) }
     val played = remember(tick, v.key) { Prefs.isPlayed(v.key) }
     val bmp = rememberThumb(v)
+    // tahun ini: "7 Jan"; tahun lain: "22/12/2025" (seperti MX)
     val date = remember(v.added) {
-        SimpleDateFormat("d MMM", Locale("id", "ID")).format(Date(v.added * 1000))
+        val d = Date(v.added * 1000)
+        val sameYear = SimpleDateFormat("yyyy", Locale.US).format(d) == SimpleDateFormat("yyyy", Locale.US).format(Date())
+        if (sameYear) SimpleDateFormat("d MMM", Locale("id", "ID")).format(d)
+        else SimpleDateFormat("dd/MM/yyyy", Locale.US).format(d)
     }
     val titleColor = when {
         isLast -> NexColors.Link
@@ -958,7 +962,8 @@ private fun VideoRow(
             )
             Spacer(Modifier.height(4.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                if (v.width > 0) SmallChip("${maxOf(v.width, v.height)}p")
+                if (v.subs.isNotEmpty()) SubBadge(subBadge(v))
+                if (v.width > 0) SmallChip("${v.height}p")
                 SmallChip(date)
             }
         }
@@ -966,6 +971,14 @@ private fun VideoRow(
             Icon(Icons.Filled.MoreVert, "Menu", Modifier.size(20.dp), tint = NexColors.Muted)
         }
     }
+}
+
+@Composable
+private fun SubBadge(t: String) {
+    Text(
+        t, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White,
+        modifier = Modifier.background(NexColors.Accent, RoundedCornerShape(3.dp)).padding(horizontal = 5.dp, vertical = 1.dp),
+    )
 }
 
 @Composable

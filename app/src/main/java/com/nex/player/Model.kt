@@ -4,11 +4,14 @@ import android.content.ContentUris
 import android.content.Context
 import android.net.Uri
 import android.provider.MediaStore
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.MediaMetadata
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.Locale
 
 data class Video(
@@ -24,6 +27,8 @@ data class Video(
     val height: Int,
     val path: String,
     val mime: String,
+    /** Path file subtitel di folder yang sama (nama sama dengan video), hanya terisi bila izin semua file aktif. */
+    val subs: List<String> = emptyList(),
 ) {
     val key: String get() = uri.toString()
 }
@@ -37,7 +42,7 @@ data class FolderItem(
     val size: Long,
 )
 
-data class PlayItem(val uri: Uri, val title: String)
+data class PlayItem(val uri: Uri, val title: String, val subs: List<String> = emptyList())
 
 /** Daftar putar dipegang di memori agar tidak membebani Intent. */
 object PlaylistHolder {
@@ -52,6 +57,7 @@ object PlaylistHolder {
             val item = MediaItem.Builder()
                 .setUri(v.uri)
                 .setMediaId(v.uri.toString())
+                .setSubtitleConfigurations(subtitleConfigs(v.subs))
                 .setMediaMetadata(MediaMetadata.Builder().setTitle(v.title).build())
                 .build()
             p.addMediaItem(p.currentMediaItemIndex + 1, item)
@@ -111,9 +117,59 @@ object VideoRepo {
                 }
             }
         }
-        out
+        if (FileOps.hasAllFiles()) attachSubs(out) else out
+    }
+
+    private val SUB_EXT = listOf("srt", "vtt", "ass", "ssa")
+    private val SUB_REST = Regex("^([a-z]{2,3}(-[a-z0-9]{2,4})?\\.)?(srt|vtt|ass|ssa)$")
+
+    /** Cari file subtitel bernama sama dengan video (film.srt, film.id.srt, ...). Tiap folder dibaca sekali. */
+    private fun attachSubs(list: List<Video>): List<Video> {
+        val dirCache = HashMap<String, List<String>>()
+        return list.map { v ->
+            val f = File(v.path)
+            val dir = f.parent ?: return@map v
+            val names = dirCache.getOrPut(dir) {
+                runCatching { File(dir).list()?.filter { n -> SUB_EXT.any { n.lowercase().endsWith(".$it") } } }
+                    .getOrNull() ?: emptyList()
+            }
+            if (names.isEmpty()) return@map v
+            val base = f.nameWithoutExtension.lowercase()
+            val found = names.filter { n ->
+                val ln = n.lowercase()
+                ln.startsWith("$base.") && SUB_REST.matches(ln.substring(base.length + 1))
+            }.sorted()
+            if (found.isEmpty()) v else v.copy(subs = found.map { "$dir/$it" })
+        }
     }
 }
+
+/** Konfigurasi subtitel eksternal untuk ExoPlayer; bahasa Indonesia dipilih dulu bila ada. */
+fun subtitleConfigs(paths: List<String>): List<MediaItem.SubtitleConfiguration> {
+    if (paths.isEmpty()) return emptyList()
+    val langs = paths.map { p ->
+        val parts = File(p).nameWithoutExtension.split('.')
+        val last = parts.lastOrNull()?.lowercase()
+        if (parts.size > 1 && last != null && Regex("^[a-z]{2,3}(-[a-z0-9]{2,4})?$").matches(last)) last else null
+    }
+    val def = langs.indexOfFirst { it == "id" || it == "ind" }.takeIf { it >= 0 } ?: 0
+    return paths.mapIndexed { i, p ->
+        val mime = when (File(p).extension.lowercase()) {
+            "vtt" -> MimeTypes.TEXT_VTT
+            "ass", "ssa" -> MimeTypes.TEXT_SSA
+            else -> MimeTypes.APPLICATION_SUBRIP
+        }
+        MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(File(p)))
+            .setMimeType(mime)
+            .setLanguage(langs[i])
+            .setLabel(File(p).name)
+            .setSelectionFlags(if (i == def) C.SELECTION_FLAG_DEFAULT else 0)
+            .build()
+    }
+}
+
+/** Teks lencana di daftar video: SRT / VTT / ASS / SSA. */
+fun subBadge(v: Video): String = File(v.subs.first()).extension.uppercase()
 
 fun fmtTime(ms: Long): String {
     val s = (ms / 1000).coerceAtLeast(0)
