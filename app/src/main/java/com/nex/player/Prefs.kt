@@ -2,6 +2,8 @@ package com.nex.player
 
 import android.content.Context
 import android.content.SharedPreferences
+import org.json.JSONArray
+import org.json.JSONObject
 
 object Prefs {
     private lateinit var sp: SharedPreferences
@@ -79,22 +81,58 @@ object Prefs {
     fun setHiddenFolders(ids: Collection<Long>, hide: Boolean) = updateSet("hidFolders", ids, hide)
     fun setHiddenVideos(ids: Collection<Long>, hide: Boolean) = updateSet("hidVideos", ids, hide)
 
-    // ---- Video Playlist (urut sesuai penambahan) ----
-    fun playlist(): List<Long> =
-        (sp.getString("playlist", "") ?: "").split(',').mapNotNull { it.toLongOrNull() }
-
-    private fun savePlaylist(l: List<Long>) = sp.edit().putString("playlist", l.joinToString(",")).apply()
-
-    fun addToPlaylist(ids: Collection<Long>): Int {
-        val cur = playlist().toMutableList()
-        var n = 0
-        for (id in ids) if (id !in cur) { cur.add(id); n++ }
-        savePlaylist(cur)
-        return n
+    // ---- Daftar putar (banyak, bernama) ----
+    fun playlists(): List<Playlist> {
+        val raw = sp.getString("playlists", null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                val a = o.getJSONArray("ids")
+                Playlist(o.getLong("id"), o.getString("name"), (0 until a.length()).map { a.getLong(it) })
+            }
+        }.getOrDefault(emptyList())
     }
 
-    fun removeFromPlaylist(ids: Collection<Long>) {
+    private fun savePlaylists(l: List<Playlist>) {
+        val arr = JSONArray()
+        l.forEach { arr.put(JSONObject().put("id", it.id).put("name", it.name).put("ids", JSONArray(it.ids))) }
+        sp.edit().putString("playlists", arr.toString()).apply()
+    }
+
+    private fun mutate(id: Long, f: (Playlist) -> Playlist) =
+        savePlaylists(playlists().map { if (it.id == id) f(it) else it })
+
+    fun createPlaylist(name: String): Playlist {
+        val p = Playlist(System.currentTimeMillis(), name.trim(), emptyList())
+        savePlaylists(playlists() + p)
+        return p
+    }
+
+    fun renamePlaylist(id: Long, name: String) = mutate(id) { it.copy(name = name.trim()) }
+    fun deletePlaylist(id: Long) = savePlaylists(playlists().filter { it.id != id })
+    fun clearPlaylist(id: Long) = mutate(id) { it.copy(ids = emptyList()) }
+
+    /** @return jumlah video yang benar-benar baru ditambahkan */
+    fun addToPlaylist(id: Long, ids: Collection<Long>): Int {
+        var added = 0
+        mutate(id) { p ->
+            val cur = p.ids.toMutableList()
+            for (v in ids) if (v !in cur) { cur.add(v); added++ }
+            p.copy(ids = cur)
+        }
+        return added
+    }
+
+    fun removeFromPlaylist(id: Long, ids: Collection<Long>) {
         val rm = ids.toSet()
-        savePlaylist(playlist().filter { it !in rm })
+        mutate(id) { p -> p.copy(ids = p.ids.filter { it !in rm }) }
+    }
+
+    fun removeVideosEverywhere(ids: Collection<Long>) {
+        val rm = ids.toSet()
+        savePlaylists(playlists().map { p -> p.copy(ids = p.ids.filter { it !in rm }) })
     }
 }
+
+data class Playlist(val id: Long, val name: String, val ids: List<Long>)

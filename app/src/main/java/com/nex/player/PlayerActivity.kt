@@ -101,6 +101,7 @@ class PlayerActivity : ComponentActivity() {
         Prefs.markPlayed(key)
         exo.prepare()
         exo.playWhenReady = true
+        PlaylistHolder.player = exo
 
         setContent {
             NexTheme(dark = true) { PlayerScreen(this, exo) }
@@ -196,6 +197,7 @@ class PlayerActivity : ComponentActivity() {
     override fun onDestroy() {
         if (::exo.isInitialized) {
             saveResume()
+            if (PlaylistHolder.player === exo) PlaylistHolder.player = null
             exo.release()
         }
         super.onDestroy()

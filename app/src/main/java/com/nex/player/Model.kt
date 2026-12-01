@@ -4,6 +4,9 @@ import android.content.ContentUris
 import android.content.Context
 import android.net.Uri
 import android.provider.MediaStore
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -39,6 +42,21 @@ data class PlayItem(val uri: Uri, val title: String)
 /** Daftar putar dipegang di memori agar tidak membebani Intent. */
 object PlaylistHolder {
     @Volatile var items: List<PlayItem> = emptyList()
+
+    /** Pemutar yang sedang aktif (diisi PlayerActivity) untuk fitur "Mainkan Berikutnya". */
+    @Volatile var player: ExoPlayer? = null
+
+    fun playNext(v: Video): Boolean {
+        val p = player ?: return false
+        return runCatching {
+            val item = MediaItem.Builder()
+                .setUri(v.uri)
+                .setMediaId(v.uri.toString())
+                .setMediaMetadata(MediaMetadata.Builder().setTitle(v.title).build())
+                .build()
+            p.addMediaItem(p.currentMediaItemIndex + 1, item)
+        }.isSuccess
+    }
 }
 
 object VideoRepo {
@@ -110,4 +128,17 @@ fun fmtSize(b: Long): String = when {
     b >= 1L shl 30 -> String.format(Locale.US, "%.2f GB", b / 1073741824.0)
     b >= 1L shl 20 -> String.format(Locale.US, "%.1f MB", b / 1048576.0)
     else -> String.format(Locale.US, "%d KB", b / 1024)
+}
+
+/** "1 mnt 34 dtk" */
+fun durWords(ms: Long): String {
+    val s = (ms / 1000).coerceAtLeast(0)
+    val h = s / 3600
+    val m = (s % 3600) / 60
+    val sec = s % 60
+    return buildString {
+        if (h > 0) append("$h jam ")
+        if (m > 0 || h > 0) append("$m mnt ")
+        append("$sec dtk")
+    }
 }

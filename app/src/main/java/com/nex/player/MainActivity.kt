@@ -25,6 +25,7 @@ class MainActivity : ComponentActivity() {
     private var loading by mutableStateOf(false)
     private var granted by mutableStateOf(false)
     private var tick by mutableIntStateOf(0)
+    private var initialPlaylist by mutableStateOf<Long?>(null)
 
     private val perm = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_VIDEO
     else Manifest.permission.READ_EXTERNAL_STORAGE
@@ -52,6 +53,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
         )
         granted = ContextCompat.checkSelfPermission(this, perm) == PackageManager.PERMISSION_GRANTED
+        readPlaylistExtra(intent)
         setContent {
             NexTheme {
                 LibraryScreen(
@@ -62,6 +64,7 @@ class MainActivity : ComponentActivity() {
                     onRequestPermission = { permLauncher.launch(perm) },
                     onRefresh = { refresh() },
                     onOpenFile = { openFile.launch(arrayOf("video/*", "audio/*")) },
+                    initialPlaylist = initialPlaylist,
                     onPlay = { list, index, decoder ->
                         PlaylistHolder.items = list.map { PlayItem(it.uri, it.title) }
                         startActivity(
@@ -73,6 +76,17 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        readPlaylistExtra(intent)
+    }
+
+    private fun readPlaylistExtra(i: Intent?) {
+        val id = i?.getLongExtra("playlist", -1L) ?: -1L
+        if (id != -1L) initialPlaylist = id
     }
 
     override fun onResume() {

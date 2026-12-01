@@ -103,7 +103,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.roundToInt
 
-private object Thumbs {
+internal object Thumbs {
     private val cache = object : LruCache<Long, Bitmap>((Runtime.getRuntime().maxMemory() / 10).toInt()) {
         override fun sizeOf(key: Long, value: Bitmap) = value.byteCount
     }
@@ -115,6 +115,15 @@ private object Thumbs {
             .getOrNull()
             ?.also { cache.put(v.id, it) }
     }
+}
+
+@Composable
+internal fun rememberThumb(v: Video): ImageBitmap? {
+    val ctx = LocalContext.current
+    val bmp by produceState<ImageBitmap?>(Thumbs.get(v.id)?.asImageBitmap(), v.id) {
+        if (value == null) value = Thumbs.load(ctx, v)?.asImageBitmap()
+    }
+    return bmp
 }
 
 private fun sortVideos(l: List<Video>, mode: Int, rev: Boolean): List<Video> {
@@ -161,6 +170,7 @@ fun LibraryScreen(
     onRefresh: () -> Unit,
     onOpenFile: () -> Unit,
     onPlay: (List<Video>, Int, Int) -> Unit,
+    initialPlaylist: Long? = null,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -183,12 +193,24 @@ fun LibraryScreen(
     var selecting by remember { mutableStateOf(false) }
     var dlg by remember { mutableStateOf<Dlg?>(null) }
     var markTick by remember { mutableIntStateOf(0) }
-    var playlist by remember { mutableStateOf(Prefs.playlist()) }
+    var playlists by remember { mutableStateOf(Prefs.playlists()) }
+    var openPl by rememberSaveable { mutableStateOf<Long?>(null) }
+    var addingTo by remember { mutableStateOf<Long?>(null) }
+    var showAddSheet by remember { mutableStateOf(false) }
+    var createMode by remember { mutableIntStateOf(0) } // 1 = dari seleksi, 2 = dari tab/daftar
+    var plMenu by remember { mutableStateOf<Long?>(null) }
+    var plRename by remember { mutableStateOf<Long?>(null) }
+    var plDelete by remember { mutableStateOf<Long?>(null) }
+    var propVideo by remember { mutableStateOf<Video?>(null) }
     var hidF by remember { mutableStateOf(Prefs.hiddenFolders()) }
     var hidV by remember { mutableStateOf(Prefs.hiddenVideos()) }
     var showHidden by remember { mutableStateOf(Prefs.showHidden) }
 
     fun clearSel() { selected = emptySet(); selecting = false }
+
+    LaunchedEffect(initialPlaylist) {
+        if (initialPlaylist != null) { tab = 1; openPl = initialPlaylist }
+    }
 
     val visible = remember(videos, hidF, hidV, showHidden) {
         if (showHidden) videos else videos.filter { it.folderId !in hidF && it.id !in hidV }
@@ -207,11 +229,11 @@ fun LibraryScreen(
             }, folderSort, sortRev
         )
     }
-    val shown = remember(visible, folderId, query, fileSort, sortRev, tab, searching, playlist) {
+    val byId = remember(visible) { visible.associateBy { it.id } }
+    val shown = remember(visible, folderId, query, fileSort, sortRev, searching) {
         var l = when {
             folderId != null -> visible.filter { it.folderId == folderId }
             searching -> visible
-            tab == 1 -> { val ps = playlist.toSet(); visible.filter { it.id in ps } }
             else -> visible
         }
         if (query.isNotBlank()) l = l.filter { it.title.contains(query, ignoreCase = true) }
@@ -282,15 +304,13 @@ fun LibraryScreen(
     }
     fun playlistAction() {
         if (showingFolders) { toast(MSG_FOLDER_PLAYLIST); return }
-        val ids = selected.toList()
-        if (inPlaylistTab) {
-            Prefs.removeFromPlaylist(ids)
-            toast("${ids.size} video dihapus dari Video Playlist")
-        } else {
-            val n = Prefs.addToPlaylist(ids)
-            toast(if (n > 0) "$n video ditambahkan ke Video Playlist" else "Sudah ada di Video Playlist")
-        }
-        playlist = Prefs.playlist()
+        showAddSheet = true
+    }
+    fun addSelectedTo(pl: Playlist) {
+        val n = Prefs.addToPlaylist(pl.id, selected)
+        playlists = Prefs.playlists()
+        toast(if (n > 0) "$n video ditambahkan ke daftar putar '${pl.name}'" else "Video sudah ada di daftar putar '${pl.name}'")
+        showAddSheet = false
         clearSel()
     }
     fun applyMark(which: Int) {
@@ -307,6 +327,7 @@ fun LibraryScreen(
         clearSel()
     }
 
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -476,10 +497,11 @@ fun LibraryScreen(
             loading && videos.isEmpty() -> Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
-            inPlaylistTab && shown.isEmpty() -> CenterMessage(
-                Modifier.padding(pad),
-                "Video Playlist masih kosong.\nTekan lama sebuah video, lalu pilih ikon daftar putar untuk menambahkannya.",
-                null, {},
+            inPlaylistTab -> PlaylistTab(
+                Modifier.padding(pad), playlists, byId,
+                onCreate = { createMode = 2 },
+                onOpen = { openPl = it.id },
+                onMenu = { plMenu = it.id },
             )
             visible.isEmpty() -> CenterMessage(Modifier.padding(pad), "Belum ada video ditemukan.", "Muat ulang", onRefresh)
             else -> LazyColumn(
@@ -507,6 +529,51 @@ fun LibraryScreen(
         }
     }
 
+    // ---------- layar daftar putar ----------
+    val curPl = playlists.firstOrNull { it.id == openPl }
+    if (curPl != null) {
+        val vids = curPl.ids.mapNotNull { byId[it] }
+        PlaylistDetailScreen(
+            name = curPl.name,
+            videos = vids,
+            onBack = { openPl = null },
+            onPlay = { l, i -> onPlay(l, i, 0) },
+            onAddVideos = { addingTo = curPl.id },
+            onRemove = {
+                Prefs.removeFromPlaylist(curPl.id, listOf(it.id))
+                playlists = Prefs.playlists()
+                toast("Video dihapus dari daftar putar")
+            },
+            onClear = {
+                Prefs.clearPlaylist(curPl.id)
+                playlists = Prefs.playlists()
+                toast("Daftar putar dikosongkan")
+            },
+            onPlayNext = {
+                if (PlaylistHolder.playNext(it)) toast("Akan dimainkan berikutnya") else onPlay(listOf(it), 0, 0)
+            },
+            onProperties = { propVideo = it },
+            onPin = {
+                if (!pinPlaylistShortcut(ctx, curPl)) toast("Launcher tidak mendukung pintasan layar depan")
+            },
+        )
+    }
+    val addPl = playlists.firstOrNull { it.id == addingTo }
+    if (addPl != null) {
+        AddVideosScreen(
+            videos = visible.sortedBy { it.title.lowercase() },
+            alreadyIn = addPl.ids.toSet(),
+            onConfirm = { ids ->
+                val n = Prefs.addToPlaylist(addPl.id, ids)
+                playlists = Prefs.playlists()
+                toast("$n video ditambahkan ke daftar putar '${addPl.name}'")
+                addingTo = null
+            },
+            onClose = { addingTo = null },
+        )
+    }
+    }
+
     // ---------- dialog ----------
     when (val d = dlg) {
         Dlg.Info -> {
@@ -529,7 +596,7 @@ fun LibraryScreen(
             val folder = selectedFolders().firstOrNull()
             val video = if (folder == null) selectedVideos().firstOrNull() else null
             val file = folder?.let { File(it.path) } ?: video?.let { File(it.path) }
-            if (file == null) dlg = null else {
+            if (file == null) { dlg = null } else {
                 TextInputDialog(
                     title = "Ganti nama menjadi",
                     initial = if (folder != null) file.name else file.nameWithoutExtension,
@@ -563,8 +630,8 @@ fun LibraryScreen(
                     scope.launch {
                         val n = FileOps.delete(ctx, sv.map { File(it.path) })
                         sv.forEach { Prefs.clearResume(it.key) }
-                        Prefs.removeFromPlaylist(sv.map { it.id })
-                        playlist = Prefs.playlist()
+                        Prefs.removeVideosEverywhere(sv.map { it.id })
+                        playlists = Prefs.playlists()
                         dlg = null
                         toast("$n video dihapus")
                         clearSel()
@@ -606,6 +673,79 @@ fun LibraryScreen(
         )
         Dlg.Busy -> BusyDialog()
         null -> {}
+    }
+
+    if (showAddSheet) {
+        AddToPlaylistSheet(
+            count = selected.size, playlists = playlists, byId = byId,
+            onNew = { createMode = 1 },
+            onPick = { addSelectedTo(it) },
+            onDismiss = { showAddSheet = false },
+        )
+    }
+    if (createMode != 0) {
+        CreatePlaylistSheet(
+            onCreate = { name ->
+                val pl = Prefs.createPlaylist(name)
+                playlists = Prefs.playlists()
+                val mode = createMode
+                createMode = 0
+                if (mode == 1) addSelectedTo(pl)
+                else { toast("Daftar putar baru berhasil dibuat."); tab = 1; openPl = pl.id }
+            },
+            onDismiss = { createMode = 0 },
+        )
+    }
+    plMenu?.let { id ->
+        val p = playlists.firstOrNull { it.id == id }
+        if (p == null) { plMenu = null } else {
+            PlaylistMenuSheet(
+                p, p.ids.firstNotNullOfOrNull { byId[it] },
+                onPlay = {
+                    plMenu = null
+                    val l = p.ids.mapNotNull { byId[it] }
+                    if (l.isEmpty()) toast("Daftar putar masih kosong") else onPlay(l, 0, 0)
+                },
+                onRename = { plMenu = null; plRename = p.id },
+                onDelete = { plMenu = null; plDelete = p.id },
+                onDismiss = { plMenu = null },
+            )
+        }
+    }
+    plRename?.let { id ->
+        val p = playlists.firstOrNull { it.id == id }
+        if (p == null) { plRename = null } else {
+            TextInputDialog(
+                title = "Ganti nama menjadi", initial = p.name,
+                onOk = { n ->
+                    if (n.isNotBlank()) { Prefs.renamePlaylist(p.id, n); playlists = Prefs.playlists() }
+                    plRename = null
+                },
+                onDismiss = { plRename = null },
+            )
+        }
+    }
+    plDelete?.let { id ->
+        val p = playlists.firstOrNull { it.id == id }
+        if (p == null) { plDelete = null } else {
+            PlaylistDeleteDialog(
+                p, p.ids.firstNotNullOfOrNull { byId[it] },
+                onOk = {
+                    Prefs.deletePlaylist(p.id)
+                    playlists = Prefs.playlists()
+                    if (openPl == p.id) openPl = null
+                    plDelete = null
+                    toast("Daftar putar dihapus.")
+                },
+                onDismiss = { plDelete = null },
+            )
+        }
+    }
+    propVideo?.let { v ->
+        val info by produceState<InfoData?>(null, v.id) {
+            value = withContext(Dispatchers.IO) { FileOps.buildInfo(emptyList(), listOf(v), false) }
+        }
+        info?.let { InfoDialog(it) { propVideo = null } }
     }
 
     if (showSettings) SettingsDialog { showSettings = false }
