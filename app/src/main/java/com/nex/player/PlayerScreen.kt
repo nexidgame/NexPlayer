@@ -17,7 +17,25 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.text.TextStyle
+import android.content.Intent
+import android.content.res.Configuration
+import androidx.compose.ui.platform.LocalConfiguration
+import android.media.audiofx.AudioEffect
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -71,7 +89,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -127,9 +144,14 @@ private val RESIZE_MODES = intArrayOf(
 private val RESIZE_NAMES = listOf("Pas layar", "Isi layar (crop)", "Regang")
 private val SPEEDS = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 3f)
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PlayerScreen(act: PlayerActivity, exo: ExoPlayer) {
     val ctx = LocalContext.current
+    // sisi kiri/kanan: lubang kamera + bilah navigasi (saat landscape bilah navigasi ada di sisi kanan)
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val startMargin = if (landscape) 76.dp else 0.dp
+    val sideInsets = WindowInsets.displayCutout.union(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
 
     var isPlaying by remember { mutableStateOf(exo.isPlaying) }
     var state by remember { mutableIntStateOf(exo.playbackState) }
@@ -344,7 +366,7 @@ fun PlayerScreen(act: PlayerActivity, exo: ExoPlayer) {
         // ---- tombol buka kunci ----
         AnimatedVisibility(
             visible = locked && controls && !act.inPip,
-            modifier = Modifier.align(Alignment.CenterStart).windowInsetsPadding(WindowInsets.displayCutout),
+            modifier = Modifier.align(Alignment.CenterStart).windowInsetsPadding(sideInsets),
             enter = fadeIn(), exit = fadeOut(),
         ) {
             Box(
@@ -385,23 +407,27 @@ fun PlayerScreen(act: PlayerActivity, exo: ExoPlayer) {
             visible = controls && !locked && !act.inPip,
             enter = fadeIn(), exit = fadeOut(),
         ) {
-            Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout)) {
-                // atas: bilah hitam + deretan tombol bulat
-                Column(Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
+            Box(Modifier.fillMaxSize().windowInsetsPadding(sideInsets)) {
+                // atas: judul + ikon, lalu deretan tombol bulat (tanpa bilah hitam)
+                Column(
+                    Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                        .background(Brush.verticalGradient(listOf(Color(0x66000000), Color.Transparent)))
+                ) {
                     Row(
-                        Modifier.fillMaxWidth().background(Color.Black).statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp),
+                        Modifier.fillMaxWidth().statusBarsPadding().padding(start = startMargin + 4.dp, end = 0.dp, top = 4.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         CtlButton(Icons.AutoMirrored.Filled.ArrowBack, "Kembali") { act.finish() }
                         Text(
-                            title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                            title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                            style = TextStyle(shadow = Shadow(Color(0x99000000), blurRadius = 6f)),
+                            modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
                         )
                         Text(
-                            act.decoderLabel, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                            act.decoderLabel, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                             modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable { dialog = 5; touch++ }
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
                         )
                         Box {
                             CtlButton(Icons.Filled.MoreVert, "Menu") { topMenu = true }
@@ -416,18 +442,18 @@ fun PlayerScreen(act: PlayerActivity, exo: ExoPlayer) {
                         }
                     }
                     Row(
-                        Modifier.fillMaxWidth().padding(start = 10.dp, top = 10.dp),
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = startMargin + 2.dp, top = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(17.dp),
                     ) {
-                        RoundBtn(onClick = { dialog = 3 }) {
+                        RoundBtn(onClick = { dialog = 3; touch++ }) {
                             Text(
                                 "${if (speed % 1f == 0f) speed.toInt().toString() else speed.toString()}X",
-                                color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                                color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp,
                             )
                         }
-                        RoundBtn(onClick = { dialog = 2 }) { Icon(Icons.Outlined.Edit, "Subtitel", tint = Color.White) }
-                        RoundBtn(onClick = { dialog = 1 }) { Icon(Icons.Filled.Headphones, "Audio", tint = Color.White) }
+                        RoundBtn(onClick = { dialog = 2; touch++ }) { Icon(Icons.Outlined.Edit, "Subtitel", tint = Color.White) }
+                        RoundBtn(onClick = { dialog = 1; touch++ }) { Icon(Icons.Filled.Headphones, "Audio", tint = Color.White) }
                         RoundBtn(onClick = { act.toggleOrientation() }) { Icon(Icons.Filled.ScreenRotation, "Putar layar", tint = Color.White) }
                         RoundBtn(
                             active = repeat != Player.REPEAT_MODE_OFF,
@@ -458,68 +484,60 @@ fun PlayerScreen(act: PlayerActivity, exo: ExoPlayer) {
                             }) { Text("A-B", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp) }
                         }
                         Box(
-                            Modifier.size(28.dp).clip(CircleShape).background(Color(0x99000000))
+                            Modifier.size(32.dp).clip(CircleShape).background(Color(0x73000000))
                                 .clickable { extra = !extra; touch++ },
                             contentAlignment = Alignment.Center,
-                        ) { Icon(Icons.Filled.ChevronRight, "Lainnya", Modifier.size(20.dp), tint = Color.White) }
+                        ) { Icon(Icons.Filled.ChevronRight, "Lainnya", Modifier.size(22.dp), tint = Color.White) }
+                        Spacer(Modifier.width(10.dp))
                     }
                 }
 
-                // bawah: seekbar di atas video + bilah ikon hitam
-                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                // bawah: seekbar tipis + deretan ikon (tanpa bilah hitam)
+                Column(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x66000000))))
+                        .navigationBarsPadding()
+                ) {
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        Modifier.fillMaxWidth().padding(start = startMargin + 11.dp, end = 17.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(fmtTime(pos), color = Color.White, fontSize = 13.sp)
-                        Slider(
-                            value = if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f,
-                            onValueChange = { scrubbing = true; pos = (it * dur).toLong() },
-                            onValueChangeFinished = { exo.seekTo(pos); scrubbing = false; touch++ },
-                            colors = SliderDefaults.colors(
-                                thumbColor = Color(0xFF4DA3F7),
-                                activeTrackColor = Color(0xFF4DA3F7),
-                                inactiveTrackColor = Color.White.copy(alpha = 0.3f),
-                            ),
-                            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                        Text(clock(pos), color = Color.White, fontSize = 15.sp, style = TextStyle(shadow = Shadow(Color(0x99000000), blurRadius = 6f)))
+                        SeekBar(
+                            progress = if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f,
+                            onChange = { f -> scrubbing = true; pos = (f * dur).toLong() },
+                            onFinish = { exo.seekTo(pos); scrubbing = false; touch++ },
+                            modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
                         )
-                        Text("-" + fmtTime((dur - pos).coerceAtLeast(0)), color = Color.White, fontSize = 13.sp)
+                        Text("-" + clock((dur - pos).coerceAtLeast(0)), color = Color.White, fontSize = 15.sp, style = TextStyle(shadow = Shadow(Color(0x99000000), blurRadius = 6f)))
                     }
-                    Row(
-                        Modifier.fillMaxWidth().background(Color.Black).navigationBarsPadding().height(56.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(Modifier.weight(0.295f).fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
-                            BarBtn(Icons.Filled.LockOpen, "Kunci layar", 24.dp, Modifier.padding(start = 7.dp)) {
-                                locked = true; controls = true; osd = Osd("Layar terkunci")
-                            }
+                    Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+                        BarBtn(Icons.Filled.LockOpen, "Kunci layar", 24.dp, Modifier.weight(0.17f)) {
+                            locked = true; controls = true; osd = Osd("Layar terkunci")
                         }
-                        Row(
-                            Modifier.weight(0.675f).fillMaxHeight(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            BarBtn(Icons.Filled.SkipPrevious, "Sebelumnya", 26.dp, Modifier.weight(1f)) {
-                                if (exo.hasPreviousMediaItem()) exo.seekToPreviousMediaItem() else exo.seekTo(0)
-                                touch++
-                            }
-                            BarBtn(
-                                when {
-                                    state == Player.STATE_ENDED -> Icons.Filled.Replay
-                                    isPlaying -> Icons.Filled.Pause
-                                    else -> Icons.Filled.PlayArrow
-                                },
-                                "Putar/Jeda", 38.dp, Modifier.weight(1f),
-                            ) { togglePlay(); touch++ }
-                            BarBtn(Icons.Filled.SkipNext, "Berikutnya", 26.dp, Modifier.weight(1f)) {
-                                if (exo.hasNextMediaItem()) exo.seekToNextMediaItem()
-                                touch++
-                            }
-                            BarBtn(Icons.Filled.AspectRatio, "Rasio layar", 24.dp, Modifier.weight(1f)) {
-                                resize = (resize + 1) % RESIZE_MODES.size; osd = Osd(RESIZE_NAMES[resize])
-                            }
-                            BarBtn(Icons.Filled.PictureInPictureAlt, "PiP", 24.dp, Modifier.weight(1f)) { act.enterPip() }
+                        Spacer(Modifier.weight(0.172f))
+                        BarBtn(Icons.Filled.SkipPrevious, "Sebelumnya", 26.dp, Modifier.weight(0.12f)) {
+                            if (exo.hasPreviousMediaItem()) exo.seekToPreviousMediaItem() else exo.seekTo(0)
+                            touch++
                         }
-                        Spacer(Modifier.weight(0.03f))
+                        BarBtn(
+                            when {
+                                state == Player.STATE_ENDED -> Icons.Filled.Replay
+                                isPlaying -> Icons.Filled.Pause
+                                else -> Icons.Filled.PlayArrow
+                            },
+                            "Putar/Jeda", 40.dp, Modifier.weight(0.12f),
+                        ) { togglePlay(); touch++ }
+                        BarBtn(Icons.Filled.SkipNext, "Berikutnya", 26.dp, Modifier.weight(0.12f)) {
+                            if (exo.hasNextMediaItem()) exo.seekToNextMediaItem()
+                            touch++
+                        }
+                        Spacer(Modifier.weight(0.155f))
+                        BarBtn(Icons.Filled.AspectRatio, "Rasio layar", 24.dp, Modifier.weight(0.066f)) {
+                            resize = (resize + 1) % RESIZE_MODES.size; osd = Osd(RESIZE_NAMES[resize])
+                        }
+                        BarBtn(Icons.Filled.PictureInPictureAlt, "PiP", 24.dp, Modifier.weight(0.066f)) { act.enterPip() }
+                        Spacer(Modifier.weight(0.011f))
                     }
                 }
             }
@@ -597,6 +615,49 @@ fun PlayerScreen(act: PlayerActivity, exo: ExoPlayer) {
             onSelect = { n -> resize = n; osd = Osd(RESIZE_NAMES[n]); dialog = 0 },
             onDismiss = { dialog = 0 },
         )
+    }
+}
+
+private fun clock(ms: Long): String {
+    val t = fmtTime(ms)
+    return if (t.count { it == ':' } == 1) t.padStart(5, '0') else t
+}
+
+/** Seekbar tipis dengan titik biru, seperti MX. */
+@Composable
+private fun SeekBar(progress: Float, onChange: (Float) -> Unit, onFinish: () -> Unit, modifier: Modifier) {
+    val blue = Color(0xFF4DA3F7)
+    Box(
+        modifier.height(36.dp)
+            .pointerInput(Unit) {
+                detectTapGestures { o ->
+                    val pad = 8.dp.toPx()
+                    onChange(((o.x - pad) / (size.width - 2 * pad)).coerceIn(0f, 1f)); onFinish()
+                }
+            }
+            .pointerInput(Unit) {
+                val pad = 8.dp.toPx()
+                detectHorizontalDragGestures(
+                    onDragStart = { o -> onChange(((o.x - pad) / (size.width - 2 * pad)).coerceIn(0f, 1f)) },
+                    onDragEnd = { onFinish() },
+                    onDragCancel = { onFinish() },
+                ) { change, _ ->
+                    change.consume()
+                    onChange(((change.position.x - pad) / (size.width - 2 * pad)).coerceIn(0f, 1f))
+                }
+            },
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val pad = 8.dp.toPx()
+            val cy = size.height / 2
+            val x0 = pad
+            val x1 = size.width - pad
+            val xp = x0 + (x1 - x0) * progress
+            val th = 3.dp.toPx()
+            drawLine(Color.White.copy(alpha = 0.3f), Offset(x0, cy), Offset(x1, cy), strokeWidth = th)
+            drawLine(blue, Offset(x0, cy), Offset(xp, cy), strokeWidth = th)
+            drawCircle(blue, 7.dp.toPx(), Offset(xp, cy))
+        }
     }
 }
 
