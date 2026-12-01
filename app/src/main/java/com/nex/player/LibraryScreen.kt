@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.ViewQuilt
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.FilterQuality
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -125,7 +126,7 @@ internal object Thumbs {
     fun get(id: Long): Bitmap? = cache.get(id)
 
     suspend fun load(ctx: Context, v: Video): Bitmap? = withContext(Dispatchers.IO) {
-        runCatching { ctx.contentResolver.loadThumbnail(v.uri, Size(320, 180), null) }
+        runCatching { ctx.contentResolver.loadThumbnail(v.uri, Size(720, 720), null) }
             .getOrNull()
             ?.also { cache.put(v.id, it) }
     }
@@ -921,7 +922,7 @@ private fun VideoRow(
         Box(
             Modifier.width(104.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(3.dp)).background(Color(0xFF1B1F2E)),
         ) {
-            bmp?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+            bmp?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.High) }
             if (selected) {
                 Box(Modifier.fillMaxSize().background(Color(0x993D6FC4)))
                 Icon(

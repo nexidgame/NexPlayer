@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -39,6 +41,10 @@ import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.window.Dialog
+import androidx.compose.material3.Surface
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.filled.Audiotrack
@@ -145,6 +151,7 @@ fun PlayerScreen(act: PlayerActivity, exo: ExoPlayer) {
     var extra by remember { mutableStateOf(false) }
     var topMenu by remember { mutableStateOf(false) }
     var resumeToast by remember { mutableStateOf(act.resumedFrom > 0) }
+    LaunchedEffect(controls, act.inPip) { if (!act.inPip) act.showSystemBars(controls) }
     LaunchedEffect(resumeToast) {
         if (resumeToast) { delay(6000); resumeToast = false }
     }
@@ -233,6 +240,7 @@ fun PlayerScreen(act: PlayerActivity, exo: ExoPlayer) {
                 }
             },
             update = {
+                if (it.player !== exo) it.player = exo
                 it.resizeMode = RESIZE_MODES[resize]
                 it.subtitleView?.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * subScale / 100f)
             },
@@ -380,7 +388,7 @@ fun PlayerScreen(act: PlayerActivity, exo: ExoPlayer) {
                 // atas: bilah hitam + deretan tombol bulat
                 Column(Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
                     Row(
-                        Modifier.fillMaxWidth().background(Color.Black).padding(horizontal = 4.dp, vertical = 4.dp),
+                        Modifier.fillMaxWidth().background(Color.Black).statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         CtlButton(Icons.AutoMirrored.Filled.ArrowBack, "Kembali") { act.finish() }
@@ -389,7 +397,11 @@ fun PlayerScreen(act: PlayerActivity, exo: ExoPlayer) {
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
                         )
-                        Text(act.decoderLabel, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            act.decoderLabel, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable { dialog = 5; touch++ }
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                        )
                         Box {
                             CtlButton(Icons.Filled.MoreVert, "Menu") { topMenu = true }
                             DropdownMenu(expanded = topMenu, onDismissRequest = { topMenu = false }, containerColor = Color.White) {
@@ -473,29 +485,40 @@ fun PlayerScreen(act: PlayerActivity, exo: ExoPlayer) {
                         Text("-" + fmtTime((dur - pos).coerceAtLeast(0)), color = Color.White, fontSize = 13.sp)
                     }
                     Row(
-                        Modifier.fillMaxWidth().background(Color.Black).navigationBarsPadding().padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        Modifier.fillMaxWidth().background(Color.Black).navigationBarsPadding().height(56.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        CtlButton(Icons.Filled.LockOpen, "Kunci layar") { locked = true; controls = true; osd = Osd("Layar terkunci") }
-                        CtlButton(Icons.Filled.SkipPrevious, "Sebelumnya", 30.dp) {
-                            if (exo.hasPreviousMediaItem()) exo.seekToPreviousMediaItem() else exo.seekTo(0)
-                            touch++
+                        Box(Modifier.weight(0.295f).fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
+                            BarBtn(Icons.Filled.LockOpen, "Kunci layar", 24.dp, Modifier.padding(start = 7.dp)) {
+                                locked = true; controls = true; osd = Osd("Layar terkunci")
+                            }
                         }
-                        CtlButton(
-                            when {
-                                state == Player.STATE_ENDED -> Icons.Filled.Replay
-                                isPlaying -> Icons.Filled.Pause
-                                else -> Icons.Filled.PlayArrow
-                            },
-                            "Putar/Jeda", 44.dp,
-                        ) { togglePlay(); touch++ }
-                        CtlButton(Icons.Filled.SkipNext, "Berikutnya", 30.dp) {
-                            if (exo.hasNextMediaItem()) exo.seekToNextMediaItem()
-                            touch++
+                        Row(
+                            Modifier.weight(0.675f).fillMaxHeight(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            BarBtn(Icons.Filled.SkipPrevious, "Sebelumnya", 26.dp, Modifier.weight(1f)) {
+                                if (exo.hasPreviousMediaItem()) exo.seekToPreviousMediaItem() else exo.seekTo(0)
+                                touch++
+                            }
+                            BarBtn(
+                                when {
+                                    state == Player.STATE_ENDED -> Icons.Filled.Replay
+                                    isPlaying -> Icons.Filled.Pause
+                                    else -> Icons.Filled.PlayArrow
+                                },
+                                "Putar/Jeda", 38.dp, Modifier.weight(1f),
+                            ) { togglePlay(); touch++ }
+                            BarBtn(Icons.Filled.SkipNext, "Berikutnya", 26.dp, Modifier.weight(1f)) {
+                                if (exo.hasNextMediaItem()) exo.seekToNextMediaItem()
+                                touch++
+                            }
+                            BarBtn(Icons.Filled.AspectRatio, "Rasio layar", 24.dp, Modifier.weight(1f)) {
+                                resize = (resize + 1) % RESIZE_MODES.size; osd = Osd(RESIZE_NAMES[resize])
+                            }
+                            BarBtn(Icons.Filled.PictureInPictureAlt, "PiP", 24.dp, Modifier.weight(1f)) { act.enterPip() }
                         }
-                        CtlButton(Icons.Filled.AspectRatio, "Rasio layar") { resize = (resize + 1) % RESIZE_MODES.size; osd = Osd(RESIZE_NAMES[resize]) }
-                        CtlButton(Icons.Filled.PictureInPictureAlt, "PiP") { act.enterPip() }
+                        Spacer(Modifier.weight(0.03f))
                     }
                 }
             }
@@ -563,11 +586,59 @@ fun PlayerScreen(act: PlayerActivity, exo: ExoPlayer) {
             onSelect = { n -> speed = SPEEDS[n]; exo.setPlaybackSpeed(speed); osd = Osd("Kecepatan ${speed}x"); dialog = 0 },
             onDismiss = { dialog = 0 },
         )
+        5 -> DarkChoiceDialog(
+            "Pilih dekoder", listOf("Dekoder HW", "Dekoder HW+", "Dekoder SW"), act.decoder,
+            onSelect = { n -> dialog = 0; act.changeDecoder(n) },
+            onDismiss = { dialog = 0 },
+        )
         4 -> ChoiceDialog(
             "Rasio layar", RESIZE_NAMES, resize,
             onSelect = { n -> resize = n; osd = Osd(RESIZE_NAMES[n]); dialog = 0 },
             onDismiss = { dialog = 0 },
         )
+    }
+}
+
+@Composable
+private fun BarBtn(icon: ImageVector, desc: String, size: androidx.compose.ui.unit.Dp, modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier.fillMaxHeight().defaultMinSize(minWidth = 48.dp).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, desc, Modifier.size(size), tint = Color.White) }
+}
+
+@Composable
+private fun DarkChoiceDialog(
+    title: String,
+    options: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(2.dp), color = Color(0xFF0E0E0E),
+            border = BorderStroke(1.dp, Color(0xFF3A3A3A)),
+        ) {
+            Column(Modifier.fillMaxWidth().padding(vertical = 18.dp)) {
+                Text(title, color = Color.White, fontSize = 16.sp, modifier = Modifier.padding(start = 18.dp, bottom = 10.dp))
+                options.forEachIndexed { i, o ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onSelect(i) }.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = i == selected, onClick = { onSelect(i) },
+                            colors = androidx.compose.material3.RadioButtonDefaults.colors(
+                                selectedColor = Color(0xFF4DA3F7), unselectedColor = Color(0xFFCCCCCC),
+                            ),
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(o, color = Color.White, fontSize = 14.sp)
+                    }
+                }
+            }
+        }
     }
 }
 

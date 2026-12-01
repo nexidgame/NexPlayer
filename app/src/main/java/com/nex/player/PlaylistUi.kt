@@ -109,7 +109,7 @@ private fun Thumb(v: Video?, modifier: Modifier) {
     Box(modifier.clip(RoundedCornerShape(3.dp)).background(Color(0xFF1B1F2E))) {
         if (v != null) {
             val bmp = rememberThumb(v)
-            if (bmp != null) Image(bmp, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            if (bmp != null) Image(bmp, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, filterQuality = androidx.compose.ui.graphics.FilterQuality.High)
             Text(
                 fmtTime(v.durationMs), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(3.dp)

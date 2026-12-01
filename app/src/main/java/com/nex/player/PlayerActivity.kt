@@ -15,7 +15,9 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -42,6 +44,9 @@ class PlayerActivity : ComponentActivity() {
         private set
     var decoderLabel: String = "HW"
         private set
+    var decoder: Int = 0
+        private set
+    private var playerVersion by mutableIntStateOf(0)
     private val am by lazy { getSystemService(AUDIO_SERVICE) as AudioManager }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -67,29 +72,13 @@ class PlayerActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WindowInsetsControllerCompat(window, window.decorView).apply {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            hide(WindowInsetsCompat.Type.systemBars())
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
         }
 
         // 0 = Dekoder HW, 1 = HW+ (fallback dekoder lain), 2 = SW (utamakan dekoder software)
-        val decoder = intent?.getIntExtra("decoder", 0) ?: 0
-        val selector = if (decoder == 2) MediaCodecSelector { mime, secure, tunneling ->
-            MediaCodecUtil.getDecoderInfos(mime, secure, tunneling).sortedBy { if (it.softwareOnly) 0 else 1 }
-        } else MediaCodecSelector.DEFAULT
-        val renderers = DefaultRenderersFactory(this)
-            .setMediaCodecSelector(selector)
-            .setEnableDecoderFallback(decoder != 0)
-
-        exo = ExoPlayer.Builder(this, renderers)
-            .setSeekBackIncrementMs(10_000)
-            .setSeekForwardIncrementMs(10_000)
-            .setHandleAudioBecomingNoisy(true)
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(C.USAGE_MEDIA)
-                    .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
-                    .build(), true
-            )
-            .build()
+        decoder = (intent?.getIntExtra("decoder", 0) ?: 0).coerceIn(0, 2)
+        exo = buildPlayer(decoder)
 
         val mediaItems = items.map {
             MediaItem.Builder()
@@ -101,7 +90,7 @@ class PlayerActivity : ComponentActivity() {
         val key = items[idx].uri.toString()
         val startPos = if (Prefs.autoResume) Prefs.getResume(key) else 0L
         resumedFrom = startPos
-        decoderLabel = listOf("HW", "HW+", "SW")[decoder.coerceIn(0, 2)]
+        decoderLabel = listOf("HW", "HW+", "SW")[decoder]
         exo.setMediaItems(mediaItems, idx, startPos)
         exo.repeatMode = Prefs.loop
         Prefs.markPlayed(key)
@@ -110,8 +99,62 @@ class PlayerActivity : ComponentActivity() {
         PlaylistHolder.player = exo
 
         setContent {
-            NexTheme(dark = true) { PlayerScreen(this, exo) }
+            NexTheme(dark = true) {
+                val v = playerVersion
+                key(v) { PlayerScreen(this, exo) }
+            }
         }
+    }
+
+    private fun buildPlayer(dec: Int): ExoPlayer {
+        val selector = if (dec == 2) MediaCodecSelector { mime, secure, tunneling ->
+            MediaCodecUtil.getDecoderInfos(mime, secure, tunneling).sortedBy { if (it.softwareOnly) 0 else 1 }
+        } else MediaCodecSelector.DEFAULT
+        val renderers = DefaultRenderersFactory(this)
+            .setMediaCodecSelector(selector)
+            .setEnableDecoderFallback(dec != 0)
+        return ExoPlayer.Builder(this, renderers)
+            .setSeekBackIncrementMs(10_000)
+            .setSeekForwardIncrementMs(10_000)
+            .setHandleAudioBecomingNoisy(true)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                    .build(), true
+            )
+            .build()
+    }
+
+    /** Ganti dekoder saat memutar: pemutar dibangun ulang dan lanjut dari posisi yang sama. */
+    fun changeDecoder(d: Int) {
+        if (d == decoder) return
+        val old = exo
+        val idx = old.currentMediaItemIndex
+        val pos = old.currentPosition
+        val list = (0 until old.mediaItemCount).map { old.getMediaItemAt(it) }
+        val play = old.playWhenReady
+        val speed = old.playbackParameters.speed
+        val rep = old.repeatMode
+        old.release()
+        decoder = d
+        decoderLabel = listOf("HW", "HW+", "SW")[d]
+        resumedFrom = 0L
+        exo = buildPlayer(d).also {
+            it.setMediaItems(list, idx, pos)
+            it.repeatMode = rep
+            it.setPlaybackSpeed(speed)
+            it.prepare()
+            it.playWhenReady = play
+        }
+        PlaylistHolder.player = exo
+        playerVersion++
+    }
+
+    /** Bilah sistem (status + navigasi) tampil bersama kontrol, sembunyi saat kontrol hilang. */
+    fun showSystemBars(show: Boolean) {
+        val c = WindowInsetsControllerCompat(window, window.decorView)
+        if (show) c.show(WindowInsetsCompat.Type.systemBars()) else c.hide(WindowInsetsCompat.Type.systemBars())
     }
 
     private fun displayName(uri: Uri): String {
