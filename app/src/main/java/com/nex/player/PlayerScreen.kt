@@ -267,7 +267,7 @@ fun PlayerScreen(act: PlayerActivity, exo: ExoPlayer) {
                 it.resizeMode = RESIZE_MODES[resize]
                 it.subtitleView?.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * subScale / 100f)
             },
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars),
         )
 
         // ---- area gestur ----
@@ -414,7 +414,7 @@ fun PlayerScreen(act: PlayerActivity, exo: ExoPlayer) {
                         .background(Brush.verticalGradient(listOf(Color(0x66000000), Color.Transparent)))
                 ) {
                     Row(
-                        Modifier.fillMaxWidth().statusBarsPadding().padding(start = startMargin + 4.dp, end = 0.dp, top = 4.dp, bottom = 4.dp),
+                        Modifier.fillMaxWidth().statusBarsPadding().padding(start = if (landscape) startMargin - 7.dp else 4.dp, end = if (landscape) 32.dp else 0.dp, top = 4.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         CtlButton(Icons.AutoMirrored.Filled.ArrowBack, "Kembali") { act.finish() }
@@ -442,9 +442,9 @@ fun PlayerScreen(act: PlayerActivity, exo: ExoPlayer) {
                         }
                     }
                     Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = startMargin + 2.dp, top = 10.dp),
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = startMargin + 2.dp, top = if (landscape) 5.dp else 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(17.dp),
+                        horizontalArrangement = Arrangement.spacedBy(if (landscape) 14.dp else 17.dp),
                     ) {
                         RoundBtn(onClick = { dialog = 3; touch++ }) {
                             Text(
@@ -497,9 +497,13 @@ fun PlayerScreen(act: PlayerActivity, exo: ExoPlayer) {
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                         .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x66000000))))
                         .navigationBarsPadding()
+                        .padding(bottom = if (landscape) 10.dp else 0.dp)
                 ) {
                     Row(
-                        Modifier.fillMaxWidth().padding(start = startMargin + 11.dp, end = 17.dp),
+                        Modifier.fillMaxWidth().padding(
+                            start = if (landscape) startMargin + 8.dp else 11.dp,
+                            end = if (landscape) 50.dp else 17.dp,
+                        ),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(clock(pos), color = Color.White, fontSize = 15.sp, style = TextStyle(shadow = Shadow(Color(0x99000000), blurRadius = 6f)))
@@ -512,12 +516,12 @@ fun PlayerScreen(act: PlayerActivity, exo: ExoPlayer) {
                         Text("-" + clock((dur - pos).coerceAtLeast(0)), color = Color.White, fontSize = 15.sp, style = TextStyle(shadow = Shadow(Color(0x99000000), blurRadius = 6f)))
                     }
                     // posisi diukur dari MX: landscape dan portrait punya jarak berbeda
-                    val wLock = if (landscape) 0.17f else 0.18f
-                    val gap1 = if (landscape) 0.172f else 0.11f
-                    val wCell = if (landscape) 0.12f else 0.14f
+                    val wLock = if (landscape) 0.162f else 0.18f
+                    val gap1 = if (landscape) 0.1685f else 0.11f
+                    val wCell = if (landscape) 0.113f else 0.14f
                     val gap2 = if (landscape) 0.155f else 0f
-                    val wSmall = if (landscape) 0.066f else 0.14f
-                    val tail = if (landscape) 0.011f else 0.01f
+                    val wSmall = if (landscape) 0.063f else 0.14f
+                    val tail = if (landscape) 0.0495f else 0.01f
                     val szLock = if (landscape) 24.dp else 30.dp
                     val szSkip = if (landscape) 26.dp else 32.dp
                     val szPlay = if (landscape) 40.dp else 46.dp
