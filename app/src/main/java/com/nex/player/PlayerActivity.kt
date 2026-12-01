@@ -24,7 +24,10 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import kotlin.math.roundToInt
 
 class PlayerActivity : ComponentActivity() {
@@ -63,7 +66,16 @@ class PlayerActivity : ComponentActivity() {
             hide(WindowInsetsCompat.Type.systemBars())
         }
 
-        exo = ExoPlayer.Builder(this)
+        // 0 = Dekoder HW, 1 = HW+ (fallback dekoder lain), 2 = SW (utamakan dekoder software)
+        val decoder = intent?.getIntExtra("decoder", 0) ?: 0
+        val selector = if (decoder == 2) MediaCodecSelector { mime, secure, tunneling ->
+            MediaCodecUtil.getDecoderInfos(mime, secure, tunneling).sortedBy { if (it.softwareOnly) 0 else 1 }
+        } else MediaCodecSelector.DEFAULT
+        val renderers = DefaultRenderersFactory(this)
+            .setMediaCodecSelector(selector)
+            .setEnableDecoderFallback(decoder != 0)
+
+        exo = ExoPlayer.Builder(this, renderers)
             .setSeekBackIncrementMs(10_000)
             .setSeekForwardIncrementMs(10_000)
             .setHandleAudioBecomingNoisy(true)
@@ -111,7 +123,7 @@ class PlayerActivity : ComponentActivity() {
         val m = exo.currentMediaItem ?: return
         val d = exo.duration
         val p = exo.currentPosition
-        if (d != C.TIME_UNSET && d > 0 && p >= d - 8000) Prefs.clearResume(m.mediaId)
+        if (d != C.TIME_UNSET && d > 0 && p >= d - 8000) Prefs.markDone(m.mediaId)
         else Prefs.setResume(m.mediaId, p)
     }
 

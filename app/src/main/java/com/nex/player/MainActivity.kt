@@ -62,9 +62,13 @@ class MainActivity : ComponentActivity() {
                     onRequestPermission = { permLauncher.launch(perm) },
                     onRefresh = { refresh() },
                     onOpenFile = { openFile.launch(arrayOf("video/*", "audio/*")) },
-                    onPlay = { list, index ->
+                    onPlay = { list, index, decoder ->
                         PlaylistHolder.items = list.map { PlayItem(it.uri, it.title) }
-                        startActivity(Intent(this, PlayerActivity::class.java).putExtra("index", index))
+                        startActivity(
+                            Intent(this, PlayerActivity::class.java)
+                                .putExtra("index", index)
+                                .putExtra("decoder", decoder)
+                        )
                     },
                 )
             }

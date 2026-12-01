@@ -19,11 +19,20 @@ data class Video(
     val added: Long,
     val width: Int,
     val height: Int,
+    val path: String,
+    val mime: String,
 ) {
     val key: String get() = uri.toString()
 }
 
-data class FolderItem(val id: Long, val name: String, val count: Int, val newest: Long)
+data class FolderItem(
+    val id: Long,
+    val name: String,
+    val count: Int,
+    val newest: Long,
+    val path: String,
+    val size: Long,
+)
 
 data class PlayItem(val uri: Uri, val title: String)
 
@@ -46,6 +55,8 @@ object VideoRepo {
             MediaStore.Video.Media.DATE_ADDED,
             MediaStore.Video.Media.WIDTH,
             MediaStore.Video.Media.HEIGHT,
+            MediaStore.Video.Media.DATA,
+            MediaStore.Video.Media.MIME_TYPE,
         )
         runCatching {
             ctx.contentResolver.query(base, proj, null, null, "${MediaStore.Video.Media.DATE_ADDED} DESC")?.use { c ->
@@ -58,6 +69,8 @@ object VideoRepo {
                 val iAdd = c.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_ADDED)
                 val iW = c.getColumnIndexOrThrow(MediaStore.Video.Media.WIDTH)
                 val iH = c.getColumnIndexOrThrow(MediaStore.Video.Media.HEIGHT)
+                val iPath = c.getColumnIndexOrThrow(MediaStore.Video.Media.DATA)
+                val iMime = c.getColumnIndexOrThrow(MediaStore.Video.Media.MIME_TYPE)
                 while (c.moveToNext()) {
                     val id = c.getLong(iId)
                     val name = c.getString(iName) ?: "Video"
@@ -73,6 +86,8 @@ object VideoRepo {
                             added = c.getLong(iAdd),
                             width = c.getInt(iW),
                             height = c.getInt(iH),
+                            path = c.getString(iPath) ?: "",
+                            mime = c.getString(iMime) ?: "video/*",
                         )
                     )
                 }
