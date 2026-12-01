@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -23,6 +25,7 @@ import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,7 +59,7 @@ import java.io.File
 fun InfoDialog(data: InfoData, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Okay") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Okay", color = NexColors.Accent, fontWeight = FontWeight.Bold) } },
         title = { Text(data.title, fontSize = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {
             Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
@@ -114,8 +117,8 @@ fun TextInputDialog(
         onDismissRequest = onDismiss,
         title = { Text(title, fontSize = 18.sp) },
         text = { TextField(value = text, onValueChange = { text = it }, singleLine = true, modifier = Modifier.fillMaxWidth()) },
-        confirmButton = { TextButton(onClick = { onOk(text) }) { Text("OKE") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("BATAL") } },
+        confirmButton = { TextButton(onClick = { onOk(text) }) { Text("OKE", color = NexColors.Accent, fontWeight = FontWeight.Bold) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("BATAL", color = NexColors.Muted) } },
     )
 }
 
@@ -145,8 +148,8 @@ fun ConfirmDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onOk) { Text(okText) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("BATAL") } },
+        confirmButton = { TextButton(onClick = onOk) { Text(okText, color = NexColors.Accent, fontWeight = FontWeight.Bold) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("BATAL", color = NexColors.Muted) } },
     )
 }
 
@@ -165,7 +168,7 @@ fun BusyDialog() {
     )
 }
 
-/** Pemilih folder tujuan untuk Pindah / Salin. */
+/** Pemilih folder tujuan untuk Pindah / Salin (gaya MX). */
 @Composable
 fun FolderPicker(
     move: Boolean,
@@ -188,63 +191,69 @@ fun FolderPicker(
         onDismissRequest = { up() },
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
     ) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Surface(Modifier.fillMaxSize(), color = Color.White) {
             Column(Modifier.fillMaxSize()) {
-                Row(
-                    Modifier.fillMaxWidth().background(barColor()).padding(horizontal = 4.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                Column(
+                    Modifier.fillMaxWidth()
+                        .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(NexColors.GradTop, Color.White)))
                 ) {
-                    IconButton(onClick = { up() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali", tint = Color.White)
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { up() }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali", tint = NexColors.Ink)
+                        }
+                        Text(
+                            if (move) "Pindah" else "Salin", color = NexColors.Ink,
+                            fontWeight = FontWeight.Medium, fontSize = 20.sp, modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, "Tutup", tint = NexColors.Ink) }
                     }
-                    Text(
-                        if (move) "Pindah" else "Salin", color = Color.White,
-                        fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.weight(1f),
-                    )
-                    IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, "Tutup", tint = Color.White) }
-                }
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Filled.Folder, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.outline)
-                    Spacer(Modifier.width(8.dp))
-                    Text("$count item dipilih", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Filled.Folder, null, Modifier.size(14.dp), tint = NexColors.Muted)
+                        Spacer(Modifier.width(8.dp))
+                        Text("$count item dipilih", fontSize = 12.sp, color = NexColors.Muted)
+                    }
                 }
                 val rel = cur.relativeTo(root).path.replace(File.separatorChar, '/')
                 Text(
                     "Penyimpanan Telepon" + if (rel.isNotEmpty()) " / " + rel.replace("/", " / ") else "",
-                    color = MaterialTheme.colorScheme.primary, fontSize = 13.sp,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    color = NexColors.Link, fontSize = 13.sp,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
                 LazyColumn(Modifier.weight(1f)) {
                     items(dirs, key = { it.first.path }) { (f, n) ->
                         Row(
-                            Modifier.fillMaxWidth().clickable { cur = f }.padding(horizontal = 16.dp, vertical = 10.dp),
+                            Modifier.fillMaxWidth().clickable { cur = f }.padding(horizontal = 16.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(Icons.Filled.Folder, null, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
-                            Spacer(Modifier.width(14.dp))
+                            FolderGlyph(NexColors.Folder, Modifier.size(68.dp, 50.dp))
+                            Spacer(Modifier.width(18.dp))
                             Column {
-                                Text(f.name, fontWeight = FontWeight.Medium, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("$n folder", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(f.name, fontSize = 16.sp, color = NexColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("$n folder", fontSize = 12.sp, color = NexColors.Muted)
                             }
                         }
                     }
                 }
-                Surface(shadowElevation = 8.dp, color = MaterialTheme.colorScheme.surface) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+                Row(
+                    Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(
+                        Modifier.clickable { creating = true }.padding(horizontal = 8.dp, vertical = 2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        TextButton(onClick = { creating = true }) {
-                            Icon(Icons.Filled.CreateNewFolder, null, Modifier.size(20.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("BUAT")
-                        }
-                        Button(onClick = { onConfirm(cur) }) { Text(if (move) "PINDAH KE SINI" else "SALIN KE SINI") }
+                        Icon(Icons.Filled.CreateNewFolder, null, Modifier.size(20.dp), tint = NexColors.IconDark)
+                        Text("BUAT", fontSize = 11.sp, color = NexColors.IconDark)
                     }
+                    Button(
+                        onClick = { onConfirm(cur) },
+                        shape = RoundedCornerShape(3.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = NexColors.Accent, contentColor = Color.White),
+                    ) { Text(if (move) "PINDAH KE SINI" else "SALIN KE SINI", fontWeight = FontWeight.Bold, fontSize = 13.sp) }
                 }
             }
         }

@@ -28,6 +28,20 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
+import androidx.compose.material.icons.automirrored.outlined.Label
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ViewQuilt
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
+import androidx.compose.ui.graphics.Brush
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -240,6 +254,18 @@ fun LibraryScreen(
         sortVideos(l, fileSort, sortRev)
     }
     val folderName = folders.firstOrNull { it.id == folderId }?.name ?: ""
+    val newCounts = remember(visible, tick, markTick) {
+        visible.groupBy { it.folderId }.mapValues { e -> e.value.count { !Prefs.isPlayed(it.key) } }
+    }
+    val lastVideo = remember(visible, tick, markTick) {
+        visible.maxByOrNull { Prefs.lastPlayed(it.key) }?.takeIf { Prefs.lastPlayed(it.key) > 0 }
+    }
+    fun continuePlay() {
+        val list = if (folderId != null) shown else sortVideos(visible, fileSort, sortRev)
+        if (list.isEmpty()) return
+        val idx = lastVideo?.let { lv -> list.indexOfFirst { it.id == lv.id } }?.takeIf { it >= 0 } ?: 0
+        onPlay(list, idx, 0)
+    }
 
     fun selectedFolders(): List<FolderItem> = if (showingFolders) folders.filter { it.id in selected } else emptyList()
     fun selectedVideos(): List<Video> =
@@ -248,11 +274,12 @@ fun LibraryScreen(
     val allHidden = if (showingFolders) selected.isNotEmpty() && selected.all { it in hidF }
     else selected.isNotEmpty() && selected.all { it in hidV }
 
-    BackHandler(enabled = selecting || folderId != null || searching) {
+    BackHandler(enabled = selecting || folderId != null || searching || tab != 0) {
         when {
             selecting -> clearSel()
             searching -> { searching = false; query = "" }
-            else -> folderId = null
+            folderId != null -> folderId = null
+            else -> tab = 0
         }
     }
     LaunchedEffect(searching) { if (searching) runCatching { focus.requestFocus() } }
@@ -327,51 +354,64 @@ fun LibraryScreen(
         clearSel()
     }
 
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().background(Color.White)) {
+    Box(
+        Modifier.fillMaxWidth().height(240.dp)
+            .background(Brush.verticalGradient(listOf(NexColors.GradTop, Color.White)))
+    )
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         topBar = {
-            Column(Modifier.background(barColor())) {
-                val n = selected.size
-                val total = if (showingFolders) folders.size else shown.size
+            val n = selected.size
+            val total = if (showingFolders) folders.size else shown.size
+            Column {
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = barColor(),
-                        titleContentColor = Color.White,
-                        navigationIconContentColor = Color.White,
-                        actionIconContentColor = Color.White,
+                        containerColor = Color.Transparent,
+                        titleContentColor = NexColors.Ink,
+                        navigationIconContentColor = NexColors.Ink,
+                        actionIconContentColor = NexColors.Ink,
                     ),
                     navigationIcon = {
                         when {
                             selecting -> IconButton(onClick = { clearSel() }) { Icon(Icons.Filled.Close, "Batal pilih") }
-                            folderId != null || searching -> IconButton(onClick = {
-                                if (searching) { searching = false; query = "" } else folderId = null
+                            folderId != null || searching || tab != 0 -> IconButton(onClick = {
+                                when {
+                                    searching -> { searching = false; query = "" }
+                                    folderId != null -> folderId = null
+                                    else -> tab = 0
+                                }
                             }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali") }
                             else -> {}
                         }
                     },
                     title = {
                         when {
-                            selecting -> Text("$n / $total Dipilih", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                            selecting -> Text("$n / $total Dipilih", fontSize = 18.sp)
                             searching -> TextField(
                                 value = query,
                                 onValueChange = { query = it },
                                 singleLine = true,
-                                placeholder = { Text("Cari video", color = Color.White.copy(alpha = 0.7f)) },
+                                placeholder = { Text("Cari video", color = NexColors.Muted) },
                                 colors = TextFieldDefaults.colors(
                                     focusedContainerColor = Color.Transparent,
                                     unfocusedContainerColor = Color.Transparent,
                                     focusedIndicatorColor = Color.Transparent,
                                     unfocusedIndicatorColor = Color.Transparent,
-                                    focusedTextColor = Color.White,
-                                    unfocusedTextColor = Color.White,
-                                    cursorColor = Color.White,
+                                    focusedTextColor = NexColors.Ink,
+                                    unfocusedTextColor = NexColors.Ink,
+                                    cursorColor = NexColors.Ink,
                                 ),
                                 modifier = Modifier.fillMaxWidth().focusRequester(focus),
                             )
                             else -> Text(
-                                if (folderId != null) folderName else "Nex Player",
-                                fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                when {
+                                    folderId != null -> folderName
+                                    tab == 1 -> "Video Playlist"
+                                    tab == 2 -> "Semua Video"
+                                    else -> "Folder"
+                                },
+                                fontSize = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
                         }
                     },
@@ -382,17 +422,21 @@ fun LibraryScreen(
                                 IconButton(enabled = n > 0, onClick = { dlg = Dlg.Info }) { Icon(Icons.Filled.Info, "Info") }
                                 Box {
                                     IconButton(onClick = { showSelMenu = true }) { Icon(Icons.Filled.MoreVert, "Menu") }
-                                    DropdownMenu(expanded = showSelMenu, onDismissRequest = { showSelMenu = false }) {
+                                    DropdownMenu(
+                                        expanded = showSelMenu, onDismissRequest = { showSelMenu = false },
+                                        containerColor = Color.White,
+                                    ) {
                                         DropdownMenuItem(
-                                            text = { Text("Mainkan pakai…") }, enabled = n > 0,
+                                            text = { MenuText("Mainkan pakai…") }, enabled = n > 0,
+                                            trailingIcon = { Text("▸", color = NexColors.Ink) },
                                             onClick = { showSelMenu = false; dlg = Dlg.Decoder },
                                         )
                                         DropdownMenuItem(
-                                            text = { Text("Bagikan") }, enabled = n > 0,
+                                            text = { MenuText("Bagikan") }, enabled = n > 0,
                                             onClick = { showSelMenu = false; share() },
                                         )
                                         DropdownMenuItem(
-                                            text = { Text(if (allHidden) "Tampilkan" else "Sembunyikan") }, enabled = n > 0,
+                                            text = { MenuText(if (allHidden) "Tampilkan" else "Sembunyikan") }, enabled = n > 0,
                                             onClick = { showSelMenu = false; hideSelected() },
                                         )
                                     }
@@ -406,15 +450,15 @@ fun LibraryScreen(
                             else -> {
                                 IconButton(onClick = { clearSel(); searching = true }) { Icon(Icons.Filled.Search, "Cari") }
                                 Box {
-                                    IconButton(onClick = { showSort = true }) { Icon(Icons.AutoMirrored.Filled.Sort, "Urutkan") }
-                                    DropdownMenu(expanded = showSort, onDismissRequest = { showSort = false }) {
+                                    IconButton(onClick = { showSort = true }) { Icon(Icons.Filled.ViewQuilt, "Urutkan") }
+                                    DropdownMenu(expanded = showSort, onDismissRequest = { showSort = false }, containerColor = Color.White) {
                                         val labels = if (showingFolders) listOf("Terbaru", "Nama", "Jumlah video")
                                         else listOf("Terbaru", "Nama", "Durasi", "Ukuran")
                                         val cur = if (showingFolders) folderSort else fileSort
                                         labels.forEachIndexed { i, s ->
                                             DropdownMenuItem(
-                                                text = { Text(s) },
-                                                trailingIcon = { if (i == cur) Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary) },
+                                                text = { MenuText(s) },
+                                                trailingIcon = { if (i == cur) Icon(Icons.Filled.Check, null, tint = NexColors.Link) },
                                                 onClick = {
                                                     if (showingFolders) { folderSort = i; Prefs.folderSort = i }
                                                     else { fileSort = i; Prefs.fileSort = i }
@@ -423,55 +467,39 @@ fun LibraryScreen(
                                             )
                                         }
                                         DropdownMenuItem(
-                                            text = { Text("Balik urutan") },
-                                            trailingIcon = { if (sortRev) Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary) },
+                                            text = { MenuText("Balik urutan") },
+                                            trailingIcon = { if (sortRev) Icon(Icons.Filled.Check, null, tint = NexColors.Link) },
                                             onClick = { sortRev = !sortRev; Prefs.sortRev = sortRev; showSort = false },
                                         )
                                     }
                                 }
                                 Box {
                                     IconButton(onClick = { showMenu = true }) { Icon(Icons.Filled.MoreVert, "Menu") }
-                                    DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                                        DropdownMenuItem(text = { Text("Muat ulang") }, onClick = { showMenu = false; onRefresh() })
-                                        DropdownMenuItem(text = { Text("Buka file...") }, onClick = { showMenu = false; onOpenFile() })
+                                    DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }, containerColor = Color.White) {
+                                        DropdownMenuItem(text = { MenuText("Muat ulang") }, onClick = { showMenu = false; onRefresh() })
+                                        DropdownMenuItem(text = { MenuText("Buka file...") }, onClick = { showMenu = false; onOpenFile() })
                                         DropdownMenuItem(
-                                            text = { Text("Tampilkan item tersembunyi") },
-                                            trailingIcon = { if (showHidden) Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary) },
+                                            text = { MenuText("Tampilkan item tersembunyi") },
+                                            trailingIcon = { if (showHidden) Icon(Icons.Filled.Check, null, tint = NexColors.Link) },
                                             onClick = { showMenu = false; showHidden = !showHidden; Prefs.showHidden = showHidden },
                                         )
-                                        DropdownMenuItem(text = { Text("Pengaturan") }, onClick = { showMenu = false; showSettings = true })
+                                        DropdownMenuItem(text = { MenuText("Pengaturan") }, onClick = { showMenu = false; showSettings = true })
                                     }
                                 }
                             }
                         }
                     },
                 )
-                if (folderId == null && !searching && !selecting) {
-                    Row(Modifier.fillMaxWidth()) {
-                        listOf("Folder", "Video Playlist").forEachIndexed { i, t ->
-                            Column(
-                                Modifier.weight(1f).clickable { clearSel(); tab = i }.padding(top = 10.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                Text(
-                                    t, color = Color.White.copy(alpha = if (tab == i) 1f else 0.65f),
-                                    fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
-                                )
-                                Spacer(Modifier.height(10.dp))
-                                Box(
-                                    Modifier.fillMaxWidth().height(3.dp)
-                                        .background(if (tab == i) Color.White else Color.Transparent)
-                                )
-                            }
-                        }
-                    }
+                if (folderId == null && !searching && !selecting && tab != 1) {
+                    ChipsRow(tab) { i -> clearSel(); tab = if (tab == i) 0 else i }
                 }
             }
         },
         bottomBar = {
             if (selecting) {
                 val n = selected.size
-                Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 10.dp) {
+                Column(Modifier.background(Color.White)) {
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(NexColors.Divider))
                     Row(
                         Modifier.fillMaxWidth().navigationBarsPadding().height(56.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -480,12 +508,23 @@ fun LibraryScreen(
                         BarIcon(Icons.Filled.Check, "Pilih semua", true) { selectAll() }
                         BarIcon(Icons.Filled.OpenWith, "Pindah", n > 0) { if (!needAllFiles()) dlg = Dlg.Picker(true) }
                         BarIcon(Icons.Filled.ContentCopy, "Salin", n > 0) { if (!needAllFiles()) dlg = Dlg.Picker(false) }
-                        BarIcon(Icons.AutoMirrored.Filled.PlaylistAdd, "Daftar putar", n > 0) { playlistAction() }
-                        BarIcon(Icons.AutoMirrored.Filled.Label, "Tandai sebagai", n > 0) { dlg = Dlg.Mark }
+                        BarIcon(Icons.AutoMirrored.Filled.PlaylistPlay, "Daftar putar", n > 0) { playlistAction() }
+                        BarIcon(Icons.AutoMirrored.Outlined.Label, "Tandai sebagai", n > 0) { dlg = Dlg.Mark }
                         BarIcon(Icons.Filled.Edit, "Ganti nama", n == 1) { if (!needAllFiles()) dlg = Dlg.Rename }
                         BarIcon(Icons.Filled.Delete, "Hapus", n > 0) { if (!needAllFiles()) dlg = Dlg.Delete }
                     }
                 }
+            }
+        },
+        floatingActionButton = {
+            if (!selecting && granted && visible.isNotEmpty() && !searching && !inPlaylistTab) {
+                FloatingActionButton(
+                    onClick = { continuePlay() },
+                    containerColor = NexColors.Accent, contentColor = Color.White,
+                    shape = CircleShape,
+                    elevation = FloatingActionButtonDefaults.elevation(6.dp, 6.dp, 6.dp, 6.dp),
+                    modifier = Modifier.size(58.dp),
+                ) { Icon(Icons.Filled.PlayArrow, "Lanjutkan", Modifier.size(34.dp)) }
             }
         },
     ) { pad ->
@@ -506,12 +545,13 @@ fun LibraryScreen(
             visible.isEmpty() -> CenterMessage(Modifier.padding(pad), "Belum ada video ditemukan.", "Muat ulang", onRefresh)
             else -> LazyColumn(
                 Modifier.fillMaxSize().padding(pad),
-                contentPadding = PaddingValues(vertical = 6.dp),
+                contentPadding = PaddingValues(top = 2.dp, bottom = 92.dp),
             ) {
                 if (showingFolders) {
                     items(folders, key = { it.id }) { f ->
                         FolderRow(
-                            f, hidden = f.id in hidF, selected = f.id in selected,
+                            f, newCount = newCounts[f.id] ?: 0, isLast = lastVideo?.folderId == f.id,
+                            hidden = f.id in hidF, selected = f.id in selected,
                             onClick = { if (selecting) toggle(f.id) else { clearSel(); folderId = f.id } },
                             onLong = { if (selecting) toggle(f.id) else startSel(f.id) },
                         )
@@ -519,7 +559,9 @@ fun LibraryScreen(
                 } else {
                     itemsIndexed(shown, key = { _, v -> v.id }) { i, v ->
                         VideoRow(
-                            v, tick + markTick, hidden = v.id in hidV || v.folderId in hidF, selected = v.id in selected,
+                            v, tick + markTick, isLast = lastVideo?.id == v.id,
+                            hidden = v.id in hidV || v.folderId in hidF, selected = v.id in selected,
+                            onMore = { if (!selecting) startSel(v.id) },
                             onClick = { if (selecting) toggle(v.id) else onPlay(shown, i, 0) },
                             onLong = { if (selecting) toggle(v.id) else startSel(v.id) },
                         )
@@ -763,7 +805,7 @@ private fun CenterMessage(modifier: Modifier, text: String, button: String?, onC
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Icon(Icons.Filled.VideoLibrary, null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.primary)
+        Icon(Icons.Filled.VideoLibrary, null, Modifier.size(64.dp), tint = NexColors.Folder)
         Spacer(Modifier.height(16.dp))
         Text(text, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (button != null) {
@@ -773,29 +815,80 @@ private fun CenterMessage(modifier: Modifier, text: String, button: String?, onC
     }
 }
 
+@Composable
+private fun MenuText(t: String) = Text(t, fontSize = 16.sp, color = NexColors.Ink)
+
+@Composable
+private fun ChipsRow(tab: Int, onClick: (Int) -> Unit) {
+    val chips = listOf(
+        Triple(2, "Semua Video", Icons.Filled.VideoLibrary),
+        Triple(1, "Video Playlist", Icons.AutoMirrored.Filled.PlaylistAdd),
+    )
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        chips.forEach { (idx, label, icon) ->
+            val on = tab == idx
+            Row(
+                Modifier.height(36.dp).clip(RoundedCornerShape(18.dp))
+                    .background(if (on) NexColors.ChipSel else NexColors.Chip)
+                    .clickable { onClick(idx) }.padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(icon, null, Modifier.size(18.dp), tint = if (on) NexColors.Link else NexColors.Ink)
+                Spacer(Modifier.width(7.dp))
+                Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = if (on) NexColors.Link else NexColors.Ink)
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FolderRow(f: FolderItem, hidden: Boolean, selected: Boolean, onClick: () -> Unit, onLong: () -> Unit) {
+private fun FolderRow(
+    f: FolderItem, newCount: Int, isLast: Boolean, hidden: Boolean, selected: Boolean,
+    onClick: () -> Unit, onLong: () -> Unit,
+) {
     Row(
         Modifier.fillMaxWidth()
-            .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent)
+            .background(if (selected) NexColors.RowSel else Color.Transparent)
             .combinedClickable(onClick = onClick, onLongClick = onLong)
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = 16.dp, vertical = 7.dp)
             .alpha(if (hidden) 0.5f else 1f),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier.size(48.dp).clip(RoundedCornerShape(14.dp))
-                .background(if (selected) Color(0xFF8C9AC0) else MaterialTheme.colorScheme.primary),
-            contentAlignment = Alignment.Center,
-        ) { Icon(if (selected) Icons.Filled.Check else Icons.Filled.Folder, null, tint = Color.White) }
-        Spacer(Modifier.width(14.dp))
+        Box(Modifier.width(68.dp).height(56.dp)) {
+            FolderGlyph(
+                if (selected) NexColors.FolderSel else NexColors.Folder,
+                Modifier.align(Alignment.BottomStart).size(68.dp, 50.dp),
+            )
+            if (selected) {
+                Icon(
+                    Icons.Filled.CheckCircle, null, Modifier.align(Alignment.Center).offset(y = 3.dp).size(26.dp),
+                    tint = Color.White,
+                )
+            }
+            if (newCount > 0) {
+                Box(
+                    Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = 2.dp).size(21.dp)
+                        .background(NexColors.Badge, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        if (newCount > 99) "99+" else "$newCount", color = Color.White,
+                        fontSize = if (newCount > 99) 8.sp else 11.sp, fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.width(18.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                f.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                f.name, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = if (isLast) NexColors.Link else NexColors.Ink,
             )
-            Text("${f.count} video", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("${f.count} video", fontSize = 12.sp, color = NexColors.Muted)
         }
     }
 }
@@ -803,72 +896,75 @@ private fun FolderRow(f: FolderItem, hidden: Boolean, selected: Boolean, onClick
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun VideoRow(
-    v: Video, tick: Int, hidden: Boolean, selected: Boolean,
-    onClick: () -> Unit, onLong: () -> Unit,
+    v: Video, tick: Int, isLast: Boolean, hidden: Boolean, selected: Boolean,
+    onMore: () -> Unit, onClick: () -> Unit, onLong: () -> Unit,
 ) {
-    val ctx = LocalContext.current
     val resume = remember(tick, v.key) { Prefs.getResume(v.key) }
-    val isNew = remember(tick, v.key) { !Prefs.isPlayed(v.key) }
-    val isDone = remember(tick, v.key) { Prefs.isDone(v.key) }
-    val bmp by produceState<ImageBitmap?>(Thumbs.get(v.id)?.asImageBitmap(), v.id) {
-        if (value == null) value = Thumbs.load(ctx, v)?.asImageBitmap()
+    val played = remember(tick, v.key) { Prefs.isPlayed(v.key) }
+    val bmp = rememberThumb(v)
+    val date = remember(v.added) {
+        SimpleDateFormat("d MMM", Locale("id", "ID")).format(Date(v.added * 1000))
+    }
+    val titleColor = when {
+        isLast -> NexColors.Link
+        played -> NexColors.Muted
+        else -> NexColors.Ink
     }
     Row(
         Modifier.fillMaxWidth()
-            .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent)
+            .background(if (selected) NexColors.RowSel else Color.Transparent)
             .combinedClickable(onClick = onClick, onLongClick = onLong)
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .padding(start = 16.dp, top = 6.dp, bottom = 6.dp, end = 4.dp)
             .alpha(if (hidden) 0.5f else 1f),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.width(128.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(Color(0xFF0B1020)),
+            Modifier.width(104.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(3.dp)).background(Color(0xFF1B1F2E)),
         ) {
             bmp?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
             if (selected) {
-                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)))
-                Box(
-                    Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp).clip(RoundedCornerShape(11.dp))
-                        .background(Color.White.copy(alpha = 0.9f)),
-                    contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Filled.Check, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary) }
-            }
-            Text(
-                fmtTime(v.durationMs), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp)
-                    .background(Color(0xB3000000), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp),
-            )
-            if (isNew || isDone) {
-                Text(
-                    if (isDone) "SELESAI" else "BARU", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.align(Alignment.TopStart).padding(4.dp)
-                        .background(
-                            if (isDone) Color(0xFF475069) else MaterialTheme.colorScheme.primary,
-                            RoundedCornerShape(4.dp)
-                        )
-                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                Box(Modifier.fillMaxSize().background(Color(0x993D6FC4)))
+                Icon(
+                    Icons.Filled.CheckCircle, null,
+                    Modifier.align(Alignment.TopEnd).padding(5.dp).size(20.dp), tint = Color.White,
                 )
             }
+            Text(
+                fmtTime(v.durationMs).let { if (it.count { c -> c == ':' } == 1) it.padStart(5, '0') else it },
+                color = Color.White, fontSize = 11.sp,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp)
+                    .background(Color(0xCC000000), RoundedCornerShape(3.dp)).padding(horizontal = 4.dp, vertical = 1.dp),
+            )
             if (resume > 0 && v.durationMs > 0) {
                 LinearProgressIndicator(
                     progress = { (resume.toFloat() / v.durationMs).coerceIn(0f, 1f) },
-                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp),
-                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp),
+                    color = NexColors.Accent,
                     trackColor = Color(0x66000000),
                 )
             }
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(
-                v.title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            )
+            Text(v.title, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = titleColor)
             Spacer(Modifier.height(4.dp))
-            val res = if (v.width > 0) " • ${v.width}×${v.height}" else ""
-            Text(fmtSize(v.size) + res, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                if (v.width > 0) SmallChip("${maxOf(v.width, v.height)}p")
+                SmallChip(date)
+            }
+        }
+        IconButton(onClick = onMore) {
+            Icon(Icons.Filled.MoreVert, "Menu", Modifier.size(20.dp), tint = NexColors.Muted)
         }
     }
+}
+
+@Composable
+private fun SmallChip(t: String) {
+    Text(
+        t, fontSize = 10.sp, color = Color(0xFF8E94AB),
+        modifier = Modifier.background(NexColors.SmallChip, RoundedCornerShape(3.dp)).padding(horizontal = 5.dp, vertical = 1.dp),
+    )
 }
 
 @Composable
@@ -893,7 +989,7 @@ private fun SettingsDialog(onDismiss: () -> Unit) {
                     valueRange = 50f..250f,
                 )
                 Spacer(Modifier.height(8.dp))
-                Text("Nex Player 1.1.0", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Nex Player 1.2.0", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
     )

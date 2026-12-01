@@ -8,6 +8,7 @@ import android.graphics.drawable.Icon as AndroidIcon
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,6 +33,10 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material.icons.filled.AddToHomeScreen
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -97,11 +102,11 @@ fun pinPlaylistShortcut(ctx: Context, p: Playlist): Boolean = runCatching {
     sm.requestPinShortcut(info, null)
 }.getOrDefault(false)
 
-private fun resChip(v: Video): String = if (v.width > 0) "${min(v.width, v.height)}P" else ""
+private fun resChip(v: Video): String = if (v.width > 0) "${maxOf(v.width, v.height)}P" else ""
 
 @Composable
 private fun Thumb(v: Video?, modifier: Modifier) {
-    Box(modifier.clip(RoundedCornerShape(8.dp)).background(Color(0xFF1B2A55))) {
+    Box(modifier.clip(RoundedCornerShape(3.dp)).background(Color(0xFF1B1F2E))) {
         if (v != null) {
             val bmp = rememberThumb(v)
             if (bmp != null) Image(bmp, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -123,25 +128,52 @@ private fun Thumb(v: Video?, modifier: Modifier) {
 private fun Chip(text: String) {
     if (text.isEmpty()) return
     Text(
-        text, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(4.dp))
+        text, fontSize = 10.sp, color = Color(0xFF8E94AB),
+        modifier = Modifier.background(NexColors.SmallChip, RoundedCornerShape(3.dp))
             .padding(horizontal = 5.dp, vertical = 1.dp),
     )
 }
 
 @Composable
-private fun SheetItem(icon: ImageVector, text: String, tint: Color = MaterialTheme.colorScheme.onSurface, onClick: () -> Unit) {
+private fun SheetItem(icon: ImageVector, text: String, tint: Color = NexColors.IconDark, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 14.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 24.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.width(18.dp))
-        Text(text, color = tint, fontSize = 15.sp)
+        Icon(icon, null, tint = NexColors.IconDark)
+        Spacer(Modifier.width(22.dp))
+        Text(text, color = tint, fontSize = 16.sp)
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun NexSheet(onDismiss: () -> Unit, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        containerColor = Color.White,
+        dragHandle = null,
+        content = content,
+    )
+}
+
 // ============ Tab "Video Playlist" ============
+
+@Composable
+private fun CreateButton(onClick: () -> Unit, modifier: Modifier) {
+    OutlinedButton(
+        onClick = onClick, modifier = modifier.height(44.dp),
+        shape = RoundedCornerShape(4.dp),
+        border = BorderStroke(1.dp, Color(0xFFD5D9E4)),
+        colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = NexColors.Link),
+    ) {
+        Icon(Icons.AutoMirrored.Filled.PlaylistAdd, null, Modifier.size(20.dp))
+        Spacer(Modifier.width(10.dp))
+        Text("Buat Daftar Putar Baru", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+    }
+}
 
 @Composable
 fun PlaylistTab(
@@ -153,19 +185,12 @@ fun PlaylistTab(
     onMenu: (Playlist) -> Unit,
 ) {
     Column(modifier.fillMaxSize()) {
-        OutlinedButton(
-            onClick = onCreate,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-        ) {
-            Icon(Icons.AutoMirrored.Filled.PlaylistAdd, null, Modifier.size(20.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("Buat Daftar Putar Baru", fontWeight = FontWeight.SemiBold)
-        }
+        CreateButton(onCreate, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp))
         if (playlists.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Text(
                     "Tidak ada Daftar Putar yang ditemukan.", textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(32.dp),
+                    color = NexColors.Muted, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(32.dp),
                 )
             }
         } else {
@@ -201,7 +226,7 @@ fun CreatePlaylistSheet(onCreate: (String) -> Unit, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    NexSheet(onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.AutoMirrored.Filled.PlaylistAdd, null, Modifier.size(18.dp))
@@ -214,15 +239,21 @@ fun CreatePlaylistSheet(onCreate: (String) -> Unit, onDismiss: () -> Unit) {
                     value = name, onValueChange = { name = it }, singleLine = true,
                     placeholder = { Text("Isikan Nama Daftar Putar") },
                     colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Color.White, unfocusedContainerColor = Color.White,
                         focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
                     ),
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.weight(1f).focusRequester(focus),
+                    shape = RoundedCornerShape(3.dp),
+                    modifier = Modifier.weight(1f).border(1.dp, Color(0xFFD5D9E4), RoundedCornerShape(3.dp)).focusRequester(focus),
                 )
                 Spacer(Modifier.width(10.dp))
-                Button(onClick = { onCreate(name) }, enabled = name.isNotBlank(), shape = RoundedCornerShape(8.dp)) {
-                    Text("Create")
-                }
+                Button(
+                    onClick = { onCreate(name) }, enabled = name.isNotBlank(), shape = RoundedCornerShape(3.dp),
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                        containerColor = NexColors.Accent, contentColor = Color.White,
+                        disabledContainerColor = NexColors.Chip, disabledContentColor = NexColors.Muted,
+                    ),
+                    modifier = Modifier.height(56.dp),
+                ) { Text("Create", fontWeight = FontWeight.Bold) }
             }
         }
     }
@@ -238,21 +269,14 @@ fun AddToPlaylistSheet(
     onPick: (Playlist) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    NexSheet(onDismiss) {
         Column(Modifier.fillMaxWidth().padding(bottom = 16.dp).navigationBarsPadding()) {
             Text("Tambahkan $count Video Ke Daftar Putar", fontSize = 14.sp, modifier = Modifier.padding(horizontal = 20.dp))
-            OutlinedButton(
-                onClick = onNew,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-            ) {
-                Icon(Icons.AutoMirrored.Filled.PlaylistAdd, null, Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Buat Daftar Putar Baru", fontWeight = FontWeight.SemiBold)
-            }
+            CreateButton(onNew, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp))
             if (playlists.isEmpty()) {
                 Text(
                     "Tidak ada Daftar Putar yang ditemukan.", textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = NexColors.Muted, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp),
                 )
             } else {
@@ -285,7 +309,7 @@ fun PlaylistMenuSheet(
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    NexSheet(onDismiss) {
         Column(Modifier.fillMaxWidth().padding(bottom = 12.dp).navigationBarsPadding()) {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Thumb(first, Modifier.width(72.dp).aspectRatio(16f / 9f))
@@ -297,8 +321,8 @@ fun PlaylistMenuSheet(
             }
             Spacer(Modifier.height(6.dp))
             SheetItem(Icons.Filled.PlayCircleOutline, "Mainkan", onClick = onPlay)
-            SheetItem(Icons.Filled.Edit, "Ganti nama", onClick = onRename)
-            SheetItem(Icons.Filled.Delete, "Hapus", onClick = onDelete)
+            SheetItem(Icons.Outlined.Edit, "Ganti nama", onClick = onRename)
+            SheetItem(Icons.Outlined.Delete, "Hapus", onClick = onDelete)
         }
     }
 }
@@ -319,7 +343,7 @@ fun PlaylistDeleteDialog(p: Playlist, first: Video?, onOk: () -> Unit, onDismiss
             }
         },
         confirmButton = { TextButton(onClick = onOk) { Text("Hapus", color = Color(0xFFE53950), fontWeight = FontWeight.Bold) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Batal") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Batal", color = NexColors.Muted) } },
     )
 }
 
@@ -361,82 +385,108 @@ fun PlaylistDetailScreen(
         if (shuffle && from == 0) onPlay(list.shuffled(), 0) else onPlay(list, from)
     }
 
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(Modifier.fillMaxSize()) {
-            // header
-            Box(Modifier.fillMaxWidth().height(190.dp).background(Color(0xFF16318F))) {
-                list.firstOrNull()?.let {
-                    val bmp = rememberThumb(it)
-                    if (bmp != null) Image(bmp, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                }
-                Box(Modifier.fillMaxSize().background(Color(0xAA0A0F1F)))
-                Row(
-                    Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali", tint = Color.White) }
-                    Spacer(Modifier.weight(1f))
-                    Box {
-                        IconButton(onClick = { showSort = true }) { Icon(Icons.Filled.SwapVert, "Urutkan", tint = Color.White) }
-                        androidx.compose.material3.DropdownMenu(expanded = showSort, onDismissRequest = { showSort = false }) {
-                            listOf("Urutan ditambahkan", "Nama", "Durasi", "Ukuran").forEachIndexed { i, t ->
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text(t) },
-                                    trailingIcon = { if (i == sort) Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary) },
-                                    onClick = { sort = i; showSort = false },
-                                )
-                            }
+    Box(Modifier.fillMaxSize().background(Color(0xFF16318F))) {
+        // header
+        Box(Modifier.fillMaxWidth().height(230.dp)) {
+            list.firstOrNull()?.let {
+                val bmp = rememberThumb(it)
+                if (bmp != null) Image(bmp, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
+            Box(Modifier.fillMaxSize().background(Color(0x990A0F1F)))
+            Row(
+                Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali", tint = Color.White) }
+                Spacer(Modifier.weight(1f))
+                Box {
+                    IconButton(onClick = { showSort = true }) { Icon(Icons.Filled.SwapVert, "Urutkan", tint = Color.White) }
+                    androidx.compose.material3.DropdownMenu(
+                        expanded = showSort, onDismissRequest = { showSort = false }, containerColor = Color.White,
+                    ) {
+                        listOf("Urutan ditambahkan", "Nama", "Durasi", "Ukuran").forEachIndexed { i, t ->
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(t, fontSize = 16.sp, color = NexColors.Ink) },
+                                trailingIcon = { if (i == sort) Icon(Icons.Filled.Check, null, tint = NexColors.Link) },
+                                onClick = { sort = i; showSort = false },
+                            )
                         }
                     }
-                    IconButton(onClick = { showMenu = true }) { Icon(Icons.Filled.MoreVert, "Menu", tint = Color.White) }
                 }
-                Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
-                    Text(name, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "${list.size} video, ${durWords(list.sumOf { it.durationMs })}",
-                        color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp,
-                    )
-                }
+                IconButton(onClick = { showMenu = true }) { Icon(Icons.Filled.MoreVert, "Menu", tint = Color.White) }
             }
-            // kontrol
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                ToggleCircle(Icons.Filled.Repeat, "Ulangi", repeat) { repeat = !repeat }
-                Spacer(Modifier.width(8.dp))
-                ToggleCircle(Icons.Filled.Shuffle, "Acak", shuffle) { shuffle = !shuffle }
-                Spacer(Modifier.weight(1f))
-                Button(onClick = { play(0) }, enabled = list.isNotEmpty(), shape = RoundedCornerShape(24.dp)) {
-                    Icon(Icons.Filled.PlayArrow, null, Modifier.size(20.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Play All", fontWeight = FontWeight.SemiBold)
-                }
+            Column(Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 52.dp)) {
+                Text(name, color = Color.White, fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "${list.size} video, ${durWords(list.sumOf { it.durationMs })}",
+                    color = Color.White.copy(alpha = 0.9f), fontSize = 13.sp,
+                )
             }
-            if (list.isEmpty()) {
-                Column(
-                    Modifier.weight(1f).fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
+        }
+        // kartu putih berujung bulat
+        Surface(
+            modifier = Modifier.fillMaxSize().padding(top = 188.dp),
+            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+            color = Color.White,
+        ) {
+            Column(Modifier.fillMaxSize()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Tidak ada video di Daftar Putar ini.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(16.dp))
-                    Button(onClick = onAddVideos, shape = RoundedCornerShape(6.dp)) { Text("TAMBAH VIDEO") }
+                    ToggleCircle(Icons.Filled.Repeat, "Ulangi", repeat) { repeat = !repeat }
+                    Spacer(Modifier.width(10.dp))
+                    ToggleCircle(Icons.Filled.Shuffle, "Acak", shuffle) { shuffle = !shuffle }
+                    Spacer(Modifier.weight(1f))
+                    Button(
+                        onClick = { play(0) }, enabled = list.isNotEmpty(),
+                        shape = RoundedCornerShape(20.dp),
+                        modifier = Modifier.height(40.dp),
+                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                            containerColor = NexColors.Primary, contentColor = Color.White,
+                        ),
+                    ) {
+                        Icon(Icons.Filled.PlayArrow, null, Modifier.size(20.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Play All", fontWeight = FontWeight.Medium, fontSize = 15.sp)
+                    }
                 }
-            } else {
-                LazyColumn(Modifier.weight(1f).navigationBarsPadding()) {
-                    items(list, key = { it.id }) { v ->
-                        Row(
-                            Modifier.fillMaxWidth().clickable { play(list.indexOf(v)) }
-                                .padding(start = 12.dp, top = 6.dp, bottom = 6.dp, end = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Thumb(v, Modifier.width(104.dp).aspectRatio(16f / 9f))
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(v.title, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Spacer(Modifier.height(4.dp))
-                                Chip(resChip(v))
+                if (list.isEmpty()) {
+                    Column(
+                        Modifier.weight(1f).fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text("Tidak ada video di Daftar Putar ini.", color = NexColors.Muted, fontSize = 14.sp)
+                        Spacer(Modifier.height(18.dp))
+                        Button(
+                            onClick = onAddVideos, shape = RoundedCornerShape(3.dp),
+                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                containerColor = NexColors.Accent, contentColor = Color.White,
+                            ),
+                        ) { Text("TAMBAH VIDEO", fontWeight = FontWeight.Bold, fontSize = 13.sp) }
+                        Spacer(Modifier.height(120.dp))
+                    }
+                } else {
+                    LazyColumn(Modifier.weight(1f).navigationBarsPadding()) {
+                        items(list, key = { it.id }) { v ->
+                            Row(
+                                Modifier.fillMaxWidth().clickable { play(list.indexOf(v)) }
+                                    .padding(start = 16.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Thumb(v, Modifier.width(104.dp).aspectRatio(16f / 9f))
+                                Spacer(Modifier.width(14.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(v.title, fontSize = 15.sp, color = NexColors.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Spacer(Modifier.height(4.dp))
+                                    Chip(resChip(v))
+                                }
+                                IconButton(onClick = { itemSheet = v }) {
+                                    Icon(Icons.Filled.MoreVert, "Menu", Modifier.size(20.dp), tint = NexColors.Muted)
+                                }
                             }
-                            IconButton(onClick = { itemSheet = v }) { Icon(Icons.Filled.MoreVert, "Menu", Modifier.size(20.dp)) }
                         }
                     }
                 }
@@ -446,7 +496,7 @@ fun PlaylistDetailScreen(
 
     // menu atas
     if (showMenu) {
-        ModalBottomSheet(onDismissRequest = { showMenu = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        NexSheet({ showMenu = false }) {
             Column(Modifier.fillMaxWidth().padding(bottom = 12.dp).navigationBarsPadding()) {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Thumb(list.firstOrNull(), Modifier.width(72.dp).aspectRatio(16f / 9f))
@@ -459,14 +509,14 @@ fun PlaylistDetailScreen(
                 Spacer(Modifier.height(6.dp))
                 SheetItem(Icons.Filled.AddToHomeScreen, "Tambahkan ke Layar Depan") { showMenu = false; onPin() }
                 SheetItem(Icons.Filled.Add, "TAMBAH VIDEO") { showMenu = false; onAddVideos() }
-                SheetItem(Icons.Filled.Delete, "Bersihkan Semua") { showMenu = false; onClear() }
+                SheetItem(Icons.Outlined.Delete, "Bersihkan Semua") { showMenu = false; onClear() }
             }
         }
     }
 
     // menu item
     itemSheet?.let { v ->
-        ModalBottomSheet(onDismissRequest = { itemSheet = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        NexSheet({ itemSheet = null }) {
             Column(Modifier.fillMaxWidth().padding(bottom = 12.dp).navigationBarsPadding()) {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Thumb(v, Modifier.width(88.dp).aspectRatio(16f / 9f))
@@ -480,8 +530,8 @@ fun PlaylistDetailScreen(
                 Spacer(Modifier.height(6.dp))
                 SheetItem(Icons.Filled.PlayCircleOutline, "Mainkan") { itemSheet = null; onPlay(list, list.indexOf(v)) }
                 SheetItem(Icons.AutoMirrored.Filled.PlaylistPlay, "Mainkan Berikutnya") { itemSheet = null; onPlayNext(v) }
-                SheetItem(Icons.Filled.Delete, "Hapus") { itemSheet = null; onRemove(v) }
-                SheetItem(Icons.Filled.Info, "Properti") { itemSheet = null; onProperties(v) }
+                SheetItem(Icons.Outlined.Delete, "Hapus") { itemSheet = null; onRemove(v) }
+                SheetItem(Icons.Outlined.Info, "Properti") { itemSheet = null; onProperties(v) }
             }
         }
     }
@@ -490,12 +540,12 @@ fun PlaylistDetailScreen(
 @Composable
 private fun ToggleCircle(icon: ImageVector, desc: String, on: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.size(40.dp).clip(CircleShape)
-            .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+        Modifier.width(60.dp).height(38.dp).clip(RoundedCornerShape(19.dp))
+            .background(if (on) NexColors.ChipSel else NexColors.Chip)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, desc, Modifier.size(20.dp), tint = if (on) Color.White else MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(icon, desc, Modifier.size(20.dp), tint = if (on) NexColors.Link else NexColors.IconDark)
     }
 }
 
@@ -514,52 +564,58 @@ fun AddVideosScreen(
     val list = remember(videos, query) {
         if (query.isBlank()) videos else videos.filter { it.title.contains(query, ignoreCase = true) }
     }
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(Modifier.fillMaxSize()) {
-            Row(
-                Modifier.fillMaxWidth().background(barColor()).statusBarsPadding().padding(horizontal = 4.dp).padding(bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Tutup", tint = Color.White) }
-                Text(
-                    "Tambahkan ke Daftar Putar (${checked.size} video)", color = Color.White, fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-                )
-                if (checked.isNotEmpty()) {
-                    IconButton(onClick = { onConfirm(checked.toList()) }) { Icon(Icons.Filled.Check, "Tambahkan", tint = Color.White) }
+    Box(Modifier.fillMaxSize().background(Color(0x66000000)).clickable(enabled = false) {}) {
+        Surface(
+            modifier = Modifier.fillMaxSize().statusBarsPadding().padding(top = 12.dp),
+            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+            color = Color.White,
+        ) {
+            Column(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Tutup", tint = NexColors.Ink) }
+                    Text(
+                        "Tambahkan ke Daftar Putar (${checked.size} video)", color = NexColors.Ink, fontWeight = FontWeight.Medium,
+                        fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                    )
+                    if (checked.isNotEmpty()) {
+                        IconButton(onClick = { onConfirm(checked.toList()) }) { Icon(Icons.Filled.Check, "Tambahkan", tint = NexColors.Ink) }
+                    }
                 }
-            }
-            TextField(
-                value = query, onValueChange = { query = it }, singleLine = true,
-                placeholder = { Text("Cari video...") },
-                leadingIcon = { Icon(Icons.Filled.Search, null) },
-                colors = TextFieldDefaults.colors(
-                    focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
-                ),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.fillMaxWidth().padding(12.dp),
-            )
-            LazyColumn(Modifier.weight(1f).navigationBarsPadding()) {
-                items(list, key = { it.id }) { v ->
-                    val isIn = v.id in alreadyIn
-                    val on = v.id in checked
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .background(if (on) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent)
-                            .clickable(enabled = !isIn) { checked = if (on) checked - v.id else checked + v.id }
-                            .padding(horizontal = 6.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Checkbox(
-                            checked = on || isIn, enabled = !isIn,
-                            onCheckedChange = { checked = if (on) checked - v.id else checked + v.id },
-                        )
-                        Thumb(v, Modifier.width(92.dp).aspectRatio(16f / 9f))
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(v.title, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Spacer(Modifier.height(4.dp))
-                            Chip(resChip(v))
+                TextField(
+                    value = query, onValueChange = { query = it }, singleLine = true,
+                    placeholder = { Text("Cari video...", color = NexColors.Muted) },
+                    leadingIcon = { Icon(Icons.Filled.Search, null, tint = NexColors.Muted) },
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = NexColors.Field, unfocusedContainerColor = NexColors.Field,
+                        focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+                    ),
+                    shape = RoundedCornerShape(6.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+                LazyColumn(Modifier.weight(1f).navigationBarsPadding()) {
+                    items(list, key = { it.id }) { v ->
+                        val isIn = v.id in alreadyIn
+                        val on = v.id in checked
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .clickable(enabled = !isIn) { checked = if (on) checked - v.id else checked + v.id }
+                                .padding(horizontal = 8.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(
+                                checked = on || isIn, enabled = !isIn,
+                                onCheckedChange = { checked = if (on) checked - v.id else checked + v.id },
+                                colors = androidx.compose.material3.CheckboxDefaults.colors(
+                                    checkedColor = NexColors.Accent, uncheckedColor = NexColors.Muted,
+                                ),
+                            )
+                            Thumb(v, Modifier.width(112.dp).aspectRatio(16f / 9f))
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(v.title, fontSize = 15.sp, color = NexColors.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Spacer(Modifier.height(4.dp))
+                                Chip(resChip(v))
+                            }
                         }
                     }
                 }

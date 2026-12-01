@@ -38,6 +38,10 @@ class PlayerActivity : ComponentActivity() {
         private set
 
     private var orientationSet = false
+    var resumedFrom: Long = 0L
+        private set
+    var decoderLabel: String = "HW"
+        private set
     private val am by lazy { getSystemService(AUDIO_SERVICE) as AudioManager }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -96,6 +100,8 @@ class PlayerActivity : ComponentActivity() {
         }
         val key = items[idx].uri.toString()
         val startPos = if (Prefs.autoResume) Prefs.getResume(key) else 0L
+        resumedFrom = startPos
+        decoderLabel = listOf("HW", "HW+", "SW")[decoder.coerceIn(0, 2)]
         exo.setMediaItems(mediaItems, idx, startPos)
         exo.repeatMode = Prefs.loop
         Prefs.markPlayed(key)

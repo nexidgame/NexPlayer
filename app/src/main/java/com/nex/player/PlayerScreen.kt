@@ -33,6 +33,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Lock
@@ -134,6 +142,12 @@ fun PlayerScreen(act: PlayerActivity, exo: ExoPlayer) {
     var abA by remember { mutableLongStateOf(-1L) }
     var abB by remember { mutableLongStateOf(-1L) }
     var subScale by remember { mutableIntStateOf(Prefs.subScale) }
+    var extra by remember { mutableStateOf(false) }
+    var topMenu by remember { mutableStateOf(false) }
+    var resumeToast by remember { mutableStateOf(act.resumedFrom > 0) }
+    LaunchedEffect(resumeToast) {
+        if (resumeToast) { delay(6000); resumeToast = false }
+    }
 
     DisposableEffect(exo) {
         val l = object : Player.Listener {
@@ -325,10 +339,36 @@ fun PlayerScreen(act: PlayerActivity, exo: ExoPlayer) {
             enter = fadeIn(), exit = fadeOut(),
         ) {
             Box(
-                Modifier.padding(16.dp).size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)
+                Modifier.padding(16.dp).size(48.dp).clip(CircleShape).background(Color(0x99000000))
                     .clickable { locked = false; osd = Osd("Terbuka"); touch++ },
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Filled.Lock, "Buka kunci", tint = Color.White) }
+        }
+
+        // ---- toast lanjutkan ----
+        if (resumeToast && !act.inPip) {
+            Row(
+                Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
+                    .padding(start = 12.dp, end = 12.dp, bottom = 116.dp)
+                    .background(Color(0xF01C1C1E), RoundedCornerShape(28.dp))
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Filled.Close, "Tutup", tint = Color.White,
+                    modifier = Modifier.size(22.dp).clickable { resumeToast = false },
+                )
+                Spacer(Modifier.width(14.dp))
+                Text(
+                    "Lanjutkan dari tempat Anda berhenti.", color = Color.White, fontSize = 14.sp,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Spacer(Modifier.width(14.dp))
+                Text(
+                    "MULAI DARI ULANG", color = Color(0xFF6DB3F8), fontWeight = FontWeight.Bold, fontSize = 13.sp,
+                    modifier = Modifier.clickable { exo.seekTo(0); resumeToast = false },
+                )
+            }
         }
 
         // ---- kontrol ----
@@ -337,102 +377,61 @@ fun PlayerScreen(act: PlayerActivity, exo: ExoPlayer) {
             enter = fadeIn(), exit = fadeOut(),
         ) {
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout)) {
-                // atas
-                Row(
-                    Modifier.align(Alignment.TopCenter).fillMaxWidth()
-                        .background(Brush.verticalGradient(listOf(Color(0xCC000000), Color.Transparent)))
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    CtlButton(Icons.AutoMirrored.Filled.ArrowBack, "Kembali") { act.finish() }
-                    Text(
-                        title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
-                    )
-                    CtlButton(Icons.Filled.Audiotrack, "Audio") { dialog = 1 }
-                    CtlButton(Icons.Filled.Subtitles, "Subtitle") { dialog = 2 }
-                }
-
-                // tengah
-                Row(
-                    Modifier.align(Alignment.Center),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(18.dp),
-                ) {
-                    CtlButton(Icons.Filled.Replay10, "Mundur 10 detik", 40.dp) { seekBy(-10_000); touch++ }
-                    CtlButton(Icons.Filled.SkipPrevious, "Sebelumnya", 40.dp) {
-                        if (exo.hasPreviousMediaItem()) exo.seekToPreviousMediaItem() else exo.seekTo(0)
-                        touch++
-                    }
-                    Box(
-                        Modifier.size(68.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)
-                            .clickable { togglePlay(); touch++ },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            when {
-                                state == Player.STATE_ENDED -> Icons.Filled.Replay
-                                isPlaying -> Icons.Filled.Pause
-                                else -> Icons.Filled.PlayArrow
-                            },
-                            "Putar/Jeda", tint = Color.White, modifier = Modifier.size(40.dp),
-                        )
-                    }
-                    CtlButton(Icons.Filled.SkipNext, "Berikutnya", 40.dp) {
-                        if (exo.hasNextMediaItem()) exo.seekToNextMediaItem()
-                        touch++
-                    }
-                    CtlButton(Icons.Filled.Forward10, "Maju 10 detik", 40.dp) { seekBy(10_000); touch++ }
-                }
-
-                // bawah
-                Column(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000))))
-                        .padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 8.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(fmtTime(pos), color = Color.White, fontSize = 12.sp)
-                        Slider(
-                            value = if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f,
-                            onValueChange = { scrubbing = true; pos = (it * dur).toLong() },
-                            onValueChangeFinished = { exo.seekTo(pos); scrubbing = false; touch++ },
-                            colors = SliderDefaults.colors(
-                                thumbColor = MaterialTheme.colorScheme.primary,
-                                activeTrackColor = MaterialTheme.colorScheme.primary,
-                                inactiveTrackColor = Color.White.copy(alpha = 0.3f),
-                            ),
-                            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                        )
-                        Text(fmtTime(dur), color = Color.White, fontSize = 12.sp)
-                    }
+                // atas: bilah hitam + deretan tombol bulat
+                Column(Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
                     Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        Modifier.fillMaxWidth().background(Color.Black).padding(horizontal = 4.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        CtlButton(Icons.Filled.LockOpen, "Kunci layar") { locked = true; controls = true; osd = Osd("Layar terkunci") }
-                        CtlButton(Icons.Filled.AspectRatio, "Rasio layar") { dialog = 4 }
+                        CtlButton(Icons.AutoMirrored.Filled.ArrowBack, "Kembali") { act.finish() }
                         Text(
-                            "${if (speed % 1f == 0f) speed.toInt().toString() else speed.toString()}x",
-                            color = if (speed != 1f) Color(0xFF7FA8FF) else Color.White,
-                            fontWeight = FontWeight.Bold, fontSize = 15.sp,
-                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { dialog = 3 }.padding(horizontal = 10.dp, vertical = 8.dp),
+                            title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
                         )
-                        CtlButton(
-                            if (repeat == Player.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
-                            "Ulangi", tint = if (repeat != Player.REPEAT_MODE_OFF) Color(0xFF7FA8FF) else Color.White,
-                        ) {
-                            repeat = (repeat + 1) % 3
-                            exo.repeatMode = repeat
-                            Prefs.loop = repeat
-                            osd = Osd(listOf("Ulangi: mati", "Ulangi: satu video", "Ulangi: semua")[repeat])
+                        Text(act.decoderLabel, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Box {
+                            CtlButton(Icons.Filled.MoreVert, "Menu") { topMenu = true }
+                            DropdownMenu(expanded = topMenu, onDismissRequest = { topMenu = false }, containerColor = Color.White) {
+                                listOf("Track audio" to 1, "Subtitel" to 2, "Kecepatan" to 3, "Rasio layar" to 4).forEach { (t, d) ->
+                                    DropdownMenuItem(
+                                        text = { Text(t, fontSize = 16.sp, color = Color(0xFF262B40)) },
+                                        onClick = { topMenu = false; dialog = d },
+                                    )
+                                }
+                            }
                         }
-                        Text(
-                            "A-B",
-                            color = if (abA >= 0) Color(0xFF7FA8FF) else Color.White,
-                            fontWeight = FontWeight.Bold, fontSize = 15.sp,
-                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 10.dp, top = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        RoundBtn(onClick = { dialog = 3 }) {
+                            Text(
+                                "${if (speed % 1f == 0f) speed.toInt().toString() else speed.toString()}X",
+                                color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                            )
+                        }
+                        RoundBtn(onClick = { dialog = 2 }) { Icon(Icons.Outlined.Edit, "Subtitel", tint = Color.White) }
+                        RoundBtn(onClick = { dialog = 1 }) { Icon(Icons.Filled.Headphones, "Audio", tint = Color.White) }
+                        RoundBtn(onClick = { act.toggleOrientation() }) { Icon(Icons.Filled.ScreenRotation, "Putar layar", tint = Color.White) }
+                        RoundBtn(
+                            active = repeat != Player.REPEAT_MODE_OFF,
+                            onClick = {
+                                repeat = (repeat + 1) % 3
+                                exo.repeatMode = repeat
+                                Prefs.loop = repeat
+                                osd = Osd(listOf("Ulangi: mati", "Ulangi: satu video", "Ulangi: semua")[repeat])
+                            },
+                        ) {
+                            Icon(
+                                if (repeat == Player.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
+                                "Ulangi", tint = Color.White,
+                            )
+                        }
+                        if (extra) {
+                            RoundBtn(active = abA >= 0, onClick = {
                                 when {
                                     abA < 0 -> { abA = exo.currentPosition; osd = Osd("Titik A ${fmtTime(abA)}") }
                                     abB < 0 -> {
@@ -443,9 +442,59 @@ fun PlayerScreen(act: PlayerActivity, exo: ExoPlayer) {
                                     else -> { abA = -1; abB = -1; osd = Osd("A–B dimatikan") }
                                 }
                                 touch++
-                            }.padding(horizontal = 10.dp, vertical = 8.dp),
+                            }) { Text("A-B", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp) }
+                        }
+                        Box(
+                            Modifier.size(28.dp).clip(CircleShape).background(Color(0x99000000))
+                                .clickable { extra = !extra; touch++ },
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(Icons.Filled.ChevronRight, "Lainnya", Modifier.size(20.dp), tint = Color.White) }
+                    }
+                }
+
+                // bawah: seekbar di atas video + bilah ikon hitam
+                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(fmtTime(pos), color = Color.White, fontSize = 13.sp)
+                        Slider(
+                            value = if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f,
+                            onValueChange = { scrubbing = true; pos = (it * dur).toLong() },
+                            onValueChangeFinished = { exo.seekTo(pos); scrubbing = false; touch++ },
+                            colors = SliderDefaults.colors(
+                                thumbColor = Color(0xFF4DA3F7),
+                                activeTrackColor = Color(0xFF4DA3F7),
+                                inactiveTrackColor = Color.White.copy(alpha = 0.3f),
+                            ),
+                            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
                         )
-                        CtlButton(Icons.Filled.ScreenRotation, "Putar layar") { act.toggleOrientation() }
+                        Text("-" + fmtTime((dur - pos).coerceAtLeast(0)), color = Color.White, fontSize = 13.sp)
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().background(Color.Black).navigationBarsPadding().padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CtlButton(Icons.Filled.LockOpen, "Kunci layar") { locked = true; controls = true; osd = Osd("Layar terkunci") }
+                        CtlButton(Icons.Filled.SkipPrevious, "Sebelumnya", 30.dp) {
+                            if (exo.hasPreviousMediaItem()) exo.seekToPreviousMediaItem() else exo.seekTo(0)
+                            touch++
+                        }
+                        CtlButton(
+                            when {
+                                state == Player.STATE_ENDED -> Icons.Filled.Replay
+                                isPlaying -> Icons.Filled.Pause
+                                else -> Icons.Filled.PlayArrow
+                            },
+                            "Putar/Jeda", 44.dp,
+                        ) { togglePlay(); touch++ }
+                        CtlButton(Icons.Filled.SkipNext, "Berikutnya", 30.dp) {
+                            if (exo.hasNextMediaItem()) exo.seekToNextMediaItem()
+                            touch++
+                        }
+                        CtlButton(Icons.Filled.AspectRatio, "Rasio layar") { resize = (resize + 1) % RESIZE_MODES.size; osd = Osd(RESIZE_NAMES[resize]) }
                         CtlButton(Icons.Filled.PictureInPictureAlt, "PiP") { act.enterPip() }
                     }
                 }
@@ -520,6 +569,16 @@ fun PlayerScreen(act: PlayerActivity, exo: ExoPlayer) {
             onDismiss = { dialog = 0 },
         )
     }
+}
+
+@Composable
+private fun RoundBtn(active: Boolean = false, onClick: () -> Unit, content: @Composable () -> Unit) {
+    Box(
+        Modifier.size(44.dp).clip(CircleShape)
+            .background(if (active) Color(0xFF8E9BDB) else Color(0x99000000))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { content() }
 }
 
 @Composable
