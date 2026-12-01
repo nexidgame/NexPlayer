@@ -511,12 +511,23 @@ fun PlayerScreen(act: PlayerActivity, exo: ExoPlayer) {
                         )
                         Text("-" + clock((dur - pos).coerceAtLeast(0)), color = Color.White, fontSize = 15.sp, style = TextStyle(shadow = Shadow(Color(0x99000000), blurRadius = 6f)))
                     }
+                    // posisi diukur dari MX: landscape dan portrait punya jarak berbeda
+                    val wLock = if (landscape) 0.17f else 0.18f
+                    val gap1 = if (landscape) 0.172f else 0.11f
+                    val wCell = if (landscape) 0.12f else 0.14f
+                    val gap2 = if (landscape) 0.155f else 0f
+                    val wSmall = if (landscape) 0.066f else 0.14f
+                    val tail = if (landscape) 0.011f else 0.01f
+                    val szLock = if (landscape) 24.dp else 30.dp
+                    val szSkip = if (landscape) 26.dp else 32.dp
+                    val szPlay = if (landscape) 40.dp else 46.dp
+                    val szSmall = if (landscape) 24.dp else 30.dp
                     Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-                        BarBtn(Icons.Filled.LockOpen, "Kunci layar", 24.dp, Modifier.weight(0.17f)) {
+                        BarBtn(Icons.Filled.LockOpen, "Kunci layar", szLock, Modifier.weight(wLock)) {
                             locked = true; controls = true; osd = Osd("Layar terkunci")
                         }
-                        Spacer(Modifier.weight(0.172f))
-                        BarBtn(Icons.Filled.SkipPrevious, "Sebelumnya", 26.dp, Modifier.weight(0.12f)) {
+                        Spacer(Modifier.weight(gap1))
+                        BarBtn(Icons.Filled.SkipPrevious, "Sebelumnya", szSkip, Modifier.weight(wCell)) {
                             if (exo.hasPreviousMediaItem()) exo.seekToPreviousMediaItem() else exo.seekTo(0)
                             touch++
                         }
@@ -526,18 +537,18 @@ fun PlayerScreen(act: PlayerActivity, exo: ExoPlayer) {
                                 isPlaying -> Icons.Filled.Pause
                                 else -> Icons.Filled.PlayArrow
                             },
-                            "Putar/Jeda", 40.dp, Modifier.weight(0.12f),
+                            "Putar/Jeda", szPlay, Modifier.weight(wCell),
                         ) { togglePlay(); touch++ }
-                        BarBtn(Icons.Filled.SkipNext, "Berikutnya", 26.dp, Modifier.weight(0.12f)) {
+                        BarBtn(Icons.Filled.SkipNext, "Berikutnya", szSkip, Modifier.weight(wCell)) {
                             if (exo.hasNextMediaItem()) exo.seekToNextMediaItem()
                             touch++
                         }
-                        Spacer(Modifier.weight(0.155f))
-                        BarBtn(Icons.Filled.AspectRatio, "Rasio layar", 24.dp, Modifier.weight(0.066f)) {
+                        if (gap2 > 0f) Spacer(Modifier.weight(gap2))
+                        BarBtn(Icons.Filled.AspectRatio, "Rasio layar", szSmall, Modifier.weight(wSmall)) {
                             resize = (resize + 1) % RESIZE_MODES.size; osd = Osd(RESIZE_NAMES[resize])
                         }
-                        BarBtn(Icons.Filled.PictureInPictureAlt, "PiP", 24.dp, Modifier.weight(0.066f)) { act.enterPip() }
-                        Spacer(Modifier.weight(0.011f))
+                        BarBtn(Icons.Filled.PictureInPictureAlt, "PiP", szSmall, Modifier.weight(wSmall)) { act.enterPip() }
+                        Spacer(Modifier.weight(tail))
                     }
                 }
             }
