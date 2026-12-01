@@ -177,11 +177,9 @@ class PlayerActivity : ComponentActivity() {
         else Prefs.setResume(m.mediaId, p)
     }
 
+    /** Tidak lagi memaksa orientasi: HP portrait tetap portrait, walau videonya lebar. */
     fun autoOrient(w: Int, h: Int) {
-        if (orientationSet || w <= 0 || h <= 0) return
-        orientationSet = true
-        requestedOrientation = if (w >= h) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        else ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+        // sengaja kosong; orientasi hanya berubah lewat tombol putar layar atau rotasi HP
     }
 
     fun toggleOrientation() {
