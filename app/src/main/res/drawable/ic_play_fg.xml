@@ -3,7 +3,11 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- lingkaran biru seperti tombol play di aplikasi -->
+    <path
+        android:fillColor="#3D8BF2"
+        android:pathData="M54,54m-27,0a27,27 0,1 1,54 0a27,27 0,1 1,-54 0" />
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M43,36 C43,33 46,31.5 48.5,33 L74,51 C76,52.7 76,55.3 74,57 L48.5,75 C46,76.5 43,75 43,72 Z" />
+        android:pathData="M46,42.5 C46,40.5 48.2,39.3 49.9,40.4 L68,52 C69.6,53 69.6,55 68,56 L49.9,67.6 C48.2,68.7 46,67.5 46,65.5 Z" />
 </vector>

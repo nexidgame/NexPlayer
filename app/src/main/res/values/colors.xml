@@ -1,4 +1,5 @@
 <resources>
-    <color name="nex_bg">#F2F5FF</color>
-    <color name="nex_blue">#1F5EFF</color>
+    <color name="nex_bg">#FFFFFF</color>
+    <color name="nex_blue">#3D8BF2</color>
+    <color name="ic_bg">#E6F1FF</color>
 </resources>
