@@ -912,10 +912,10 @@ private fun VideoRow(
         else -> NexColors.Ink
     }
     Row(
-        Modifier.fillMaxWidth()
+        Modifier.fillMaxWidth().height(82.dp)
             .background(if (selected) NexColors.RowSel else Color.Transparent)
             .combinedClickable(onClick = onClick, onLongClick = onLong)
-            .padding(start = 16.dp, top = 6.dp, bottom = 6.dp, end = 4.dp)
+            .padding(start = 16.dp, end = 4.dp)
             .alpha(if (hidden) 0.5f else 1f),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -947,7 +947,10 @@ private fun VideoRow(
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(v.title, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = titleColor)
+            Text(
+                v.title, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 2,
+                overflow = TextOverflow.Ellipsis, color = titleColor,
+            )
             Spacer(Modifier.height(4.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 if (v.width > 0) SmallChip("${maxOf(v.width, v.height)}p")
