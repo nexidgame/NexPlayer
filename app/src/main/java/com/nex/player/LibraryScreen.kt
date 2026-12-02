@@ -719,6 +719,16 @@ fun LibraryScreen(
         null -> {}
     }
 
+    // izin "akses semua berkas": muncul saat aplikasi baru dipasang & dibuka, sampai diizinkan
+    var allFilesLater by rememberSaveable { mutableStateOf(false) }
+    val hasAllFiles = remember(tick) { FileOps.hasAllFiles() }
+    if (!hasAllFiles && !allFilesLater) {
+        AllFilesDialog(
+            onOpenSettings = { openAllFilesSettings() },
+            onLater = { allFilesLater = true },
+        )
+    }
+
     if (showAddSheet) {
         AddToPlaylistSheet(
             count = selected.size, playlists = playlists, byId = byId,

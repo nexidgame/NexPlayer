@@ -52,7 +52,7 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
         )
-        granted = ContextCompat.checkSelfPermission(this, perm) == PackageManager.PERMISSION_GRANTED
+        granted = hasAccess()
         readPlaylistExtra(intent)
         setContent {
             NexTheme {
@@ -78,6 +78,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun hasAccess(): Boolean =
+        ContextCompat.checkSelfPermission(this, perm) == PackageManager.PERMISSION_GRANTED ||
+            android.os.Environment.isExternalStorageManager()
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -92,7 +96,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         tick++
-        granted = ContextCompat.checkSelfPermission(this, perm) == PackageManager.PERMISSION_GRANTED
+        granted = hasAccess()
         if (granted) refresh()
     }
 

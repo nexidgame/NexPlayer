@@ -2,6 +2,10 @@ package com.nex.player
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -265,5 +269,64 @@ fun FolderPicker(
             onOk = { name -> FileOps.mkdir(cur, name); creating = false; refresh++ },
             onDismiss = { creating = false },
         )
+    }
+}
+
+/** Dialog izin "akses semua berkas" saat aplikasi pertama kali dibuka (gaya MX). */
+@Composable
+fun AllFilesDialog(onOpenSettings: () -> Unit, onLater: () -> Unit) {
+    var why by remember { mutableStateOf(false) }
+    Dialog(
+        onDismissRequest = onLater,
+        properties = DialogProperties(dismissOnClickOutside = false),
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Surface(shape = RoundedCornerShape(4.dp), color = Color.White) {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(Modifier.size(width = 96.dp, height = 74.dp), contentAlignment = Alignment.Center) {
+                        FolderGlyph(Color(0xFFC8B29B), Modifier.fillMaxSize())
+                        Icon(
+                            Icons.Filled.Lock, null, Modifier.align(Alignment.Center).offset(y = 6.dp).size(26.dp),
+                            tint = Color(0xFF9C8268),
+                        )
+                    }
+                    Spacer(Modifier.height(18.dp))
+                    Text(
+                        "Dibutuhkan akses ke semua berkas pada perangkat untuk memutar video, audio & ada sulih teks.",
+                        color = Color(0xFF5A5F73), fontSize = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        lineHeight = 22.sp,
+                    )
+                    if (why) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "Android 11 ke atas membatasi akses ke folder. Izin ini dipakai untuk membaca video dan file subtitel di folder yang sama, serta memindah, menyalin, mengganti nama, dan menghapus berkas.",
+                            color = NexColors.Muted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                    }
+                    Spacer(Modifier.height(22.dp))
+                    Button(
+                        onClick = onOpenSettings,
+                        modifier = Modifier.fillMaxWidth().height(44.dp),
+                        shape = RoundedCornerShape(3.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = NexColors.Accent, contentColor = Color.White),
+                    ) { Text("BUKA SETELAN", fontWeight = FontWeight.Bold, fontSize = 13.sp) }
+                    Spacer(Modifier.height(10.dp))
+                    TextButton(onClick = onLater) {
+                        Text("NANTI SAJA", color = NexColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+            }
+            Row(
+                Modifier.clickable { why = !why }.padding(top = 14.dp, bottom = 6.dp, start = 8.dp, end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Filled.Info, null, Modifier.size(15.dp), tint = Color(0xFF6FA8F5))
+                Spacer(Modifier.width(6.dp))
+                Text("Kenapa saya melihat ini?", color = Color(0xFF6FA8F5), fontSize = 12.sp)
+            }
+        }
     }
 }
