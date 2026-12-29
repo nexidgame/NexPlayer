@@ -13,6 +13,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -64,8 +66,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.window.Dialog
 import androidx.compose.material3.Surface
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Lock
@@ -172,7 +172,12 @@ fun PlayerScreen(act: PlayerActivity, exo: ExoPlayer) {
     var abB by remember { mutableLongStateOf(-1L) }
     var subScale by remember { mutableIntStateOf(Prefs.subScale) }
     var extra by remember { mutableStateOf(false) }
-    var topMenu by remember { mutableStateOf(false) }
+    var menu by remember { mutableIntStateOf(-1) }
+    var trim by remember { mutableStateOf(false) }
+    val ratioPref = remember { ctx.getSharedPreferences("nex_sub", 0) }
+    var applyAll by remember { mutableStateOf(ratioPref.contains("ratio")) }
+    var ratio by remember { mutableIntStateOf(ratioPref.getInt("ratio", 0)) }
+    var styleVer by remember { mutableIntStateOf(0) }
     var resumeToast by remember { mutableStateOf(act.resumedFrom > 0) }
     LaunchedEffect(controls, act.inPip) { if (!act.inPip) act.showSystemBars(controls) }
     LaunchedEffect(resumeToast) {
@@ -192,6 +197,7 @@ fun PlayerScreen(act: PlayerActivity, exo: ExoPlayer) {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 title = mediaItem?.mediaMetadata?.title?.toString().orEmpty()
                 abA = -1L; abB = -1L
+                if (!ratioPref.contains("ratio")) ratio = 0
                 if (mediaItem != null) {
                     Prefs.markPlayed(mediaItem.mediaId)
                     val byUser = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
@@ -264,10 +270,11 @@ fun PlayerScreen(act: PlayerActivity, exo: ExoPlayer) {
             },
             update = {
                 if (it.player !== exo) it.player = exo
-                it.resizeMode = RESIZE_MODES[resize]
-                it.subtitleView?.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * subScale / 100f)
+                it.resizeMode = if (ratio != 0) AspectRatioFrameLayout.RESIZE_MODE_FILL else RESIZE_MODES[resize]
+                if (styleVer >= 0) it.subtitleView?.let { v -> applySubStyle(ctx, v, subScale) }
             },
-            modifier = Modifier.fillMaxSize(),
+            modifier = if (ratio == 0) Modifier.fillMaxSize() else Modifier.fillMaxSize().wrapContentSize().aspectRatio(
+                when (ratio) { 1 -> 1f; 2 -> 3f / 4f; 3 -> 9f / 16f; else -> (-ratio / 1000).toFloat() / (-ratio % 1000).coerceAtLeast(1) }),
         )
 
         // ---- area gestur ----
@@ -429,17 +436,7 @@ fun PlayerScreen(act: PlayerActivity, exo: ExoPlayer) {
                             modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable { dialog = 5; touch++ }
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                         )
-                        Box {
-                            CtlButton(Icons.Filled.MoreVert, "Menu") { topMenu = true }
-                            DropdownMenu(expanded = topMenu, onDismissRequest = { topMenu = false }, containerColor = Color.White) {
-                                listOf("Track audio" to 1, "Subtitel" to 2, "Kecepatan" to 3, "Rasio layar" to 4).forEach { (t, d) ->
-                                    DropdownMenuItem(
-                                        text = { Text(t, fontSize = 16.sp, color = Color(0xFF262B40)) },
-                                        onClick = { topMenu = false; dialog = d },
-                                    )
-                                }
-                            }
-                        }
+                        CtlButton(Icons.Filled.MoreVert, "Menu") { menu = 0; controls = false }
                     }
                     Row(
                         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = if (landscape) startMargin - 32.dp else 2.dp, top = 10.dp),
@@ -452,8 +449,8 @@ fun PlayerScreen(act: PlayerActivity, exo: ExoPlayer) {
                                 color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp,
                             )
                         }
-                        RoundBtn(onClick = { dialog = 2; touch++ }) { Icon(Icons.Outlined.Edit, "Subtitel", tint = Color.White) }
-                        RoundBtn(onClick = { dialog = 1; touch++ }) { Icon(Icons.Filled.Headphones, "Audio", tint = Color.White) }
+                        RoundBtn(onClick = { menu = 2; controls = false }) { Icon(Icons.Outlined.Edit, "Subtitel", tint = Color.White) }
+                        RoundBtn(onClick = { menu = 1; controls = false }) { Icon(Icons.Filled.Headphones, "Audio", tint = Color.White) }
                         RoundBtn(onClick = { act.toggleOrientation() }) { Icon(Icons.Filled.ScreenRotation, "Putar layar", tint = Color.White) }
                         RoundBtn(
                             active = repeat != Player.REPEAT_MODE_OFF,
@@ -545,7 +542,7 @@ fun PlayerScreen(act: PlayerActivity, exo: ExoPlayer) {
                         }
                         if (gap2 > 0f) Spacer(Modifier.weight(gap2))
                         BarBtn(Icons.Filled.AspectRatio, "Rasio layar", szSmall, Modifier.weight(wSmall)) {
-                            resize = (resize + 1) % RESIZE_MODES.size; osd = Osd(RESIZE_NAMES[resize])
+                            ratio = 0; resize = (resize + 1) % RESIZE_MODES.size; osd = Osd(RESIZE_NAMES[resize])
                         }
                         BarBtn(Icons.Filled.PictureInPictureAlt, "PiP", szSmall, Modifier.weight(wSmall)) { act.enterPip() }
                         Spacer(Modifier.weight(tail))
@@ -555,62 +552,22 @@ fun PlayerScreen(act: PlayerActivity, exo: ExoPlayer) {
         }
     }
 
+    if (menu >= 0 && !act.inPip) PlayerMenu(
+        act, exo, tracks, menu, ratio, applyAll,
+        onRatio = { r, all ->
+            ratio = r; applyAll = all
+            ratioPref.edit().apply { if (all) putInt("ratio", r) else remove("ratio") }.apply()
+        },
+        scale = subScale, onScale = { subScale = it; Prefs.subScale = it },
+        onStyle = { styleVer++ },
+        onOpenSub = { subPicker.launch(arrayOf("*/*")) },
+        onTrim = { menu = -1; trim = true },
+        onClose = { menu = -1 },
+    )
+    if (trim) TrimScreen(exo) { trim = false }
+
     // ---- dialog ----
     when (dialog) {
-        1 -> {
-            val list = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
-                .flatMap { g -> (0 until g.length).filter { g.isTrackSupported(it) }.map { g to it } }
-            val labels = if (list.isEmpty()) listOf("Tidak ada track audio")
-            else list.mapIndexed { n, (g, i) -> trackLabel(g.getTrackFormat(i), n + 1, true) }
-            ChoiceDialog(
-                "Track audio", labels, list.indexOfFirst { (g, i) -> g.isTrackSelected(i) },
-                onSelect = { n ->
-                    if (list.isNotEmpty()) {
-                        val (g, i) = list[n]
-                        exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
-                            .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, i)).build()
-                    }
-                    dialog = 0
-                },
-                onDismiss = { dialog = 0 },
-            )
-        }
-        2 -> {
-            val list = tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
-                .flatMap { g -> (0 until g.length).filter { g.isTrackSupported(it) }.map { g to it } }
-            val disabled = exo.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)
-            val labels = listOf("Matikan subtitle") +
-                list.mapIndexed { n, (g, i) -> trackLabel(g.getTrackFormat(i), n + 1, false) } +
-                listOf("Muat file subtitle…")
-            val sel = if (disabled) 0 else list.indexOfFirst { (g, i) -> g.isTrackSelected(i) }.let { if (it < 0) 0 else it + 1 }
-            ChoiceDialog(
-                "Subtitle", labels, sel,
-                onSelect = { n ->
-                    when {
-                        n == 0 -> exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
-                            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
-                        n == labels.lastIndex -> subPicker.launch(arrayOf("*/*"))
-                        else -> {
-                            val (g, i) = list[n - 1]
-                            exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
-                                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                                .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, i)).build()
-                        }
-                    }
-                    dialog = 0
-                },
-                onDismiss = { dialog = 0 },
-                extra = {
-                    Text("Ukuran subtitle: $subScale%", fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
-                    Slider(
-                        value = subScale.toFloat(),
-                        onValueChange = { subScale = it.roundToInt() },
-                        onValueChangeFinished = { Prefs.subScale = subScale },
-                        valueRange = 50f..250f,
-                    )
-                },
-            )
-        }
         3 -> ChoiceDialog(
             "Kecepatan", SPEEDS.map { "${it}x" }, SPEEDS.indexOf(speed),
             onSelect = { n -> speed = SPEEDS[n]; exo.setPlaybackSpeed(speed); osd = Osd("Kecepatan ${speed}x"); dialog = 0 },
@@ -619,11 +576,6 @@ fun PlayerScreen(act: PlayerActivity, exo: ExoPlayer) {
         5 -> DarkChoiceDialog(
             "Pilih dekoder", listOf("Dekoder HW", "Dekoder HW+", "Dekoder SW"), act.decoder,
             onSelect = { n -> dialog = 0; act.changeDecoder(n) },
-            onDismiss = { dialog = 0 },
-        )
-        4 -> ChoiceDialog(
-            "Rasio layar", RESIZE_NAMES, resize,
-            onSelect = { n -> resize = n; osd = Osd(RESIZE_NAMES[n]); dialog = 0 },
             onDismiss = { dialog = 0 },
         )
     }
@@ -767,13 +719,6 @@ private fun ChoiceDialog(
             }
         },
     )
-}
-
-private fun trackLabel(f: Format, n: Int, audio: Boolean): String {
-    val lang = f.language?.takeIf { it.isNotBlank() && it != "und" }
-        ?.let { Locale.forLanguageTag(it).displayLanguage }?.takeIf { it.isNotBlank() }
-    val name = f.label ?: lang ?: "Track $n"
-    return if (audio && f.channelCount > 0) "$name • ${f.channelCount}ch" else name
 }
 
 private fun addSubtitle(ctx: Context, exo: ExoPlayer, uri: Uri) {

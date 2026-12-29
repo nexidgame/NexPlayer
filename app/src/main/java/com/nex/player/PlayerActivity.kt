@@ -107,10 +107,19 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
+    var swAudio = false
+        private set
+
+    fun useSwAudio(on: Boolean) {
+        swAudio = on
+        changeDecoder(decoder, force = true)
+    }
+
     private fun buildPlayer(dec: Int): ExoPlayer {
-        val selector = if (dec == 2) MediaCodecSelector { mime, secure, tunneling ->
-            MediaCodecUtil.getDecoderInfos(mime, secure, tunneling).sortedBy { if (it.softwareOnly) 0 else 1 }
-        } else MediaCodecSelector.DEFAULT
+        val selector = MediaCodecSelector { mime, secure, tunneling ->
+            val list = MediaCodecUtil.getDecoderInfos(mime, secure, tunneling)
+            if (dec == 2 || (swAudio && mime.startsWith("audio/"))) list.sortedBy { if (it.softwareOnly) 0 else 1 } else list
+        }
         val renderers = DefaultRenderersFactory(this)
             .setMediaCodecSelector(selector)
             .setEnableDecoderFallback(dec != 0)
@@ -128,8 +137,8 @@ class PlayerActivity : ComponentActivity() {
     }
 
     /** Ganti dekoder saat memutar: pemutar dibangun ulang dan lanjut dari posisi yang sama. */
-    fun changeDecoder(d: Int) {
-        if (d == decoder) return
+    fun changeDecoder(d: Int, force: Boolean = false) {
+        if (d == decoder && !force) return
         val old = exo
         val idx = old.currentMediaItemIndex
         val pos = old.currentPosition
