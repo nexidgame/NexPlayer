@@ -48,6 +48,7 @@ import java.io.File
 import java.util.Date
 
 private val Blue = Color(0xFF4DA3F7)
+private val FONTS = listOf("Standar", "Sans Serif", "Serif", "Monospace")
 private val COLORS = listOf(Color.White, Color.Yellow, Color.Cyan, Color.Green, Color.Black)
 
 fun applySubStyle(c: Context, v: SubtitleView, scale: Int) {
@@ -58,8 +59,11 @@ fun applySubStyle(c: Context, v: SubtitleView, scale: Int) {
         if (p.getBoolean("bg", false)) android.graphics.Color.BLACK else 0, 0,
         if (p.getBoolean("edge", true)) CaptionStyleCompat.EDGE_TYPE_OUTLINE else CaptionStyleCompat.EDGE_TYPE_NONE,
         android.graphics.Color.BLACK,
-        if (p.getBoolean("bold", true)) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT))
-    v.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * scale / 100f)
+        android.graphics.Typeface.create(
+            listOf(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.SANS_SERIF,
+                android.graphics.Typeface.SERIF, android.graphics.Typeface.MONOSPACE)[p.getInt("font", 0)],
+            if (p.getBoolean("bold", true)) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)))
+    v.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * scale / 100f * p.getInt("zoom", 100) / 100f)
     v.setBottomPaddingFraction(p.getInt("bottom", 8) / 100f)
 }
 
@@ -145,8 +149,11 @@ fun PlayerMenu(
                     key(tick) {
                         Txt("Batas Bawah: ${p.getInt("bottom", 8)}")
                         Slider(p.getInt("bottom", 8).toFloat(), { put { putInt("bottom", it.toInt()) } }, valueRange = 0f..50f)
+                        Item("Fon: ${FONTS[p.getInt("font", 0)]}") { put { putInt("font", (p.getInt("font", 0) + 1) % FONTS.size) } }
                         Txt("Ukuran: $scale%")
                         Slider(scale.toFloat(), { onScale(it.toInt()) }, valueRange = 50f..250f)
+                        Txt("Skala: ${p.getInt("zoom", 100)}%")
+                        Slider(p.getInt("zoom", 100).toFloat(), { put { putInt("zoom", it.toInt()) } }, valueRange = 50f..200f)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Txt("Warna")
                             COLORS.forEachIndexed { i, col ->
@@ -156,7 +163,7 @@ fun PlayerMenu(
                             }
                         }
                         Check("Tebal", p.getBoolean("bold", true)) { put { putBoolean("bold", it) } }
-                        Check("Latar Belakang", p.getBoolean("bg", false)) { put { putBoolean("bg", it) } }
+                        Check("Warna latar belakang", p.getBoolean("bg", false)) { put { putBoolean("bg", it) } }
                         Check("Tepian", p.getBoolean("edge", true)) { put { putBoolean("edge", it) } }
                     }
                 }
