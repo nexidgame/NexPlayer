@@ -254,6 +254,7 @@ fun PlayerScreen(act: PlayerActivity, exo: ExoPlayer) {
 
     val subPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
+            act.subSource = uri; act.subDelay = 0; act.subSpeed = 100
             addSubtitle(ctx, exo, uri)
             osd = Osd("Subtitle dimuat")
         }
@@ -266,6 +267,12 @@ fun PlayerScreen(act: PlayerActivity, exo: ExoPlayer) {
                     useController = false
                     setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
                     player = exo
+                    val view = this
+                    exo.addListener(object : Player.Listener {
+                        override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) {
+                            view.subtitleView?.setCues(alignCues(c, cueGroup.cues))
+                        }
+                    })
                 }
             },
             update = {
@@ -721,8 +728,8 @@ private fun ChoiceDialog(
     )
 }
 
-private fun addSubtitle(ctx: Context, exo: ExoPlayer, uri: Uri) {
-    var name = "subtitle"
+internal fun addSubtitle(ctx: Context, exo: ExoPlayer, uri: Uri) {
+    var name = uri.lastPathSegment ?: "subtitle"
     runCatching {
         ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
             if (it.moveToFirst()) name = it.getString(0) ?: name

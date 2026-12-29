@@ -47,16 +47,54 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Date
 
+private val Orange = Color(0xFFF5A623)
 private val Blue = Color(0xFF4DA3F7)
 private val FONTS = listOf("Standar", "Sans Serif", "Serif", "Monospace")
 private val COLORS = listOf(Color.White, Color.Yellow, Color.Cyan, Color.Green, Color.Black)
+
+fun alignCues(c: Context, cues: List<androidx.media3.common.text.Cue>): List<androidx.media3.common.text.Cue> {
+    val a = c.getSharedPreferences("nex_sub", 0).getInt("align", 1)
+    if (a == 1) return cues
+    return cues.map {
+        if (it.bitmap != null) it else it.buildUpon()
+            .setTextAlignment(if (a == 0) android.text.Layout.Alignment.ALIGN_NORMAL else android.text.Layout.Alignment.ALIGN_OPPOSITE)
+            .setPosition(if (a == 0) 0.02f else 0.98f)
+            .setPositionAnchor(if (a == 0) 0 else 2).build()
+    }
+}
+
+/** Geser dan ubah kecepatan waktu file SRT/VTT luar. */
+private fun retime(act: PlayerActivity, exo: ExoPlayer) {
+    val src = act.subSource ?: return
+    runCatching {
+        val text = act.contentResolver.openInputStream(src)!!.bufferedReader().use { it.readText() }
+        val vtt = text.startsWith("WEBVTT")
+        val out = Regex("(\\d{2}):(\\d{2}):(\\d{2})([,.])(\\d{3})").replace(text) { r ->
+            val (h, min, s, sep, ms) = r.destructured
+            val t = (((h.toLong() * 3600 + min.toLong() * 60 + s.toLong()) * 1000 + ms.toLong()) * 100 / act.subSpeed + act.subDelay).coerceAtLeast(0)
+            "%02d:%02d:%02d%s%03d".format(t / 3600000, t / 60000 % 60, t / 1000 % 60, sep, t % 1000)
+        }
+        val f = File(act.cacheDir, "sinkron_${act.subDelay}_${act.subSpeed}.${if (vtt) "vtt" else "srt"}")
+        f.writeText(out)
+        addSubtitle(act, exo, Uri.fromFile(f))
+    }.onFailure { Toast.makeText(act, "Hanya untuk file SRT/VTT", Toast.LENGTH_SHORT).show() }
+}
+
+@Composable private fun Stepper(label: String, value: String, minus: () -> Unit, plus: () -> Unit) =
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(110.dp)) { Txt(label) }
+        TextButton(minus) { Text("−", fontSize = 22.sp) }
+        Txt(value)
+        TextButton(plus) { Text("+", fontSize = 22.sp) }
+    }
 
 fun applySubStyle(c: Context, v: SubtitleView, scale: Int) {
     val p = c.getSharedPreferences("nex_sub", 0)
     v.setApplyEmbeddedStyles(false)
     v.setStyle(CaptionStyleCompat(
         COLORS[p.getInt("color", 0)].toArgb(),
-        if (p.getBoolean("bg", false)) android.graphics.Color.BLACK else 0, 0,
+        if (p.getBoolean("bg", false)) android.graphics.Color.BLACK else 0,
+        if (p.getBoolean("window", false)) 0x99000000.toInt() else 0,
         if (p.getBoolean("edge", true)) CaptionStyleCompat.EDGE_TYPE_OUTLINE else CaptionStyleCompat.EDGE_TYPE_NONE,
         android.graphics.Color.BLACK,
         android.graphics.Typeface.create(
@@ -76,7 +114,19 @@ fun PlayerMenu(
     onOpenSub: () -> Unit, onTrim: () -> Unit, onClose: () -> Unit,
 ) {
     var page by remember { mutableIntStateOf(start) }
-    val back = { if (page == 0) onClose() else page = if (page == 3) 2 else 0 }
+    var fx by remember { mutableIntStateOf(0) }
+    val audioPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { u ->
+        if (u != null) {
+            val i = exo.currentMediaItemIndex
+            val pos = exo.currentPosition
+            val list = (0 until exo.mediaItemCount).map { exo.getMediaItemAt(it) }.toMutableList()
+            list[i] = list[i].buildUpon().setTag(u).build()
+            exo.setMediaItems(list, i, pos)
+            exo.prepare()
+        }
+    }
+    val back = { if (page == 0) onClose() else page = if (page == 3 || page == 9) 2 else 0 }
     BackHandler(onBack = back)
     Box(Modifier.fillMaxSize().clickable(null, null, onClick = onClose)) {
         val land = androidx.compose.ui.platform.LocalConfiguration.current.orientation == 2
@@ -87,7 +137,7 @@ fun PlayerMenu(
                 .clickable(null, null) {}.navigationBarsPadding().padding(12.dp),
         ) {
             val titles = listOf("", "Trek Audio", "Subtitel", "Penyesuaian Sulih Teks", "Aspek Rasio",
-                "Sedang Diputar (${exo.mediaItemCount})", "Streaming Jaringan", "Informasi")
+                "Sedang Diputar (${exo.mediaItemCount})", "Streaming Jaringan", "Informasi", "", "Panel")
             if (page > 0) Row(Modifier.clickable { back() }.padding(vertical = 8.dp)) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali", tint = Color.White)
                 Spacer(Modifier.width(12.dp)); Txt(titles[page], 18)
@@ -131,14 +181,39 @@ fun PlayerMenu(
                         }
                         Radio("Nonaktifkan", off) { select(null) }
                     }
-                    if (page == 1) Check("Gunakan dekoder audio SW", act.swAudio) { act.useSwAudio(it) }
-                    else {
+                    if (page == 1) {
+                        Check("Gunakan dekoder audio SW", act.swAudio) { act.useSwAudio(it) }
+                        HorizontalDivider()
+                        Item("Buka") { audioPicker.launch(arrayOf("audio/*")) }
+                        key(fx) {
+                            val modes = listOf("Stereo", "Stereo terbalik", "Saluran kiri", "Saluran kanan", "Mono")
+                            Item("Mode stereo: ${modes[AudioFx.mode]}") { AudioFx.mode = (AudioFx.mode + 1) % modes.size; fx++ }
+                            Stepper("Sinkronisasi", "${AudioFx.delayMs} ms",
+                                { AudioFx.delayMs -= 100; fx++ }, { AudioFx.delayMs += 100; fx++ })
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.weight(1f)) { Text("Sinkron AV", color = Color.Gray) }
+                            Checkbox(true, null, enabled = false)
+                        }
+                    } else {
                         Item("Buka") { onOpenSub() }
                         Item("Subtitel online") {
                             val q = Uri.encode(exo.currentMediaItem?.mediaMetadata?.title?.toString().orEmpty())
                             runCatching { act.startActivity(Intent(Intent.ACTION_VIEW,
                                 Uri.parse("https://www.opensubtitles.org/id/search2?MovieName=$q"))) }
                         }
+                        key(fx) {
+                            if (act.subSource != null) {
+                                Stepper("Sinkronisasi", "${act.subDelay} ms",
+                                    { act.subDelay -= 500; retime(act, exo); fx++ }, { act.subDelay += 500; retime(act, exo); fx++ })
+                                Stepper("Kecepatan", "${act.subSpeed}%",
+                                    { act.subSpeed -= 1; retime(act, exo); fx++ }, { act.subSpeed += 1; retime(act, exo); fx++ })
+                            } else {
+                                Text("Sinkronisasi", Modifier.padding(vertical = 12.dp), color = Color.Gray)
+                                Text("Kecepatan", Modifier.padding(vertical = 12.dp), color = Color.Gray)
+                            }
+                        }
+                        Item("Panel") { page = 9 }
                         Item("Sesuaikan") { page = 3 }
                     }
                 }
@@ -147,8 +222,13 @@ fun PlayerMenu(
                     var tick by remember { mutableIntStateOf(0) }
                     fun put(f: SharedPreferences.Editor.() -> Unit) { p.edit().apply(f).apply(); tick++; onStyle() }
                     key(tick) {
+                        Txt("Tata Letak", 15)
+                        val al = listOf("Kiri", "Tengah", "Kanan")
+                        Item("Penyelarasan: ${al[p.getInt("align", 1)]}") { put { putInt("align", (p.getInt("align", 1) + 1) % 3) } }
+                        Check("Latar Belakang", p.getBoolean("window", false)) { put { putBoolean("window", it) } }
                         Txt("Batas Bawah: ${p.getInt("bottom", 8)}")
                         Slider(p.getInt("bottom", 8).toFloat(), { put { putInt("bottom", it.toInt()) } }, valueRange = 0f..50f)
+                        Txt("Teks", 15)
                         Item("Fon: ${FONTS[p.getInt("font", 0)]}") { put { putInt("font", (p.getInt("font", 0) + 1) % FONTS.size) } }
                         Txt("Ukuran: $scale%")
                         Slider(scale.toFloat(), { onScale(it.toInt()) }, valueRange = 50f..250f)
@@ -206,6 +286,13 @@ fun PlayerMenu(
                     }
                 }
                 7 -> Info(exo)
+                9 -> {
+                    var tick by remember { mutableIntStateOf(0) }
+                    val p = act.getSharedPreferences("nex_sub", 0)
+                    fun move(d: Int) { p.edit().putInt("bottom", (p.getInt("bottom", 8) + d).coerceIn(0, 50)).apply(); tick++; onStyle() }
+                    key(tick) { Stepper("Posisi", "${p.getInt("bottom", 8)}", { move(-2) }, { move(2) }) }
+                    Stepper("Ukuran", "$scale%", { onScale((scale - 10).coerceAtLeast(50)) }, { onScale((scale + 10).coerceAtMost(250)) })
+                }
             }
         }
     }
@@ -296,6 +383,23 @@ private fun Info(exo: ExoPlayer) {
     }
 }
 
+private fun codecName(mime: String) = when (mime.substringAfter('/')) {
+    "hevc" -> "HEVC (High Efficiency Video Coding)"
+    "avc" -> "H.264 (Advanced Video Coding)"
+    "mp4a-latm" -> "AAC (Advanced Audio Coding)"
+    "x-vnd.on2.vp9" -> "VP9"
+    "av01" -> "AV1"
+    "mpeg" -> "MP3"
+    else -> mime.substringAfter('/').uppercase()
+}
+
+private fun profileName(mime: String, p: Int) = when {
+    mime.endsWith("hevc") -> mapOf(1 to "Main", 2 to "Main 10")[p]
+    mime.endsWith("avc") -> mapOf(1 to "Baseline", 2 to "Main", 8 to "High")[p]
+    mime.endsWith("latm") -> mapOf(2 to "LC", 5 to "HE", 29 to "HE v2")[p]
+    else -> null
+} ?: "$p"
+
 private fun readInfo(c: Context, uri: Uri): List<Pair<String, String>> {
     val out = mutableListOf("Berkas" to "")
     runCatching {
@@ -303,10 +407,20 @@ private fun readInfo(c: Context, uri: Uri): List<Pair<String, String>> {
             if (it.moveToFirst()) {
                 out += "Berkas" to it.getString(0).orEmpty()
                 out += "Lokasi" to it.getString(1).orEmpty().substringBeforeLast('/')
-                out += "Ukuran" to Formatter.formatFileSize(c, it.getLong(2))
-                out += "Tanggal" to java.text.DateFormat.getDateTimeInstance().format(Date(it.getLong(3) * 1000))
+                out += "Ukuran" to "${Formatter.formatFileSize(c, it.getLong(2))} (${"%,d".format(it.getLong(2))} bita)"
+                out += "Tanggal" to java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.LONG, java.text.DateFormat.SHORT).format(Date(it.getLong(3) * 1000))
             }
         } else out += "Lokasi" to uri.toString()
+    }
+    runCatching {
+        val r = MediaMetadataRetriever()
+        r.setDataSource(c, uri)
+        fun meta(k: Int) = r.extractMetadata(k).orEmpty()
+        out += "Media" to ""
+        out += "Format" to meta(MediaMetadataRetriever.METADATA_KEY_MIMETYPE).let { if (it == "video/mp4") "MPEG-4" else it }
+        out += "Resolusi" to "${meta(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)} x ${meta(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)}"
+        out += "Durasi" to fmtTime(meta(MediaMetadataRetriever.METADATA_KEY_DURATION).toLong())
+        r.release()
     }
     runCatching {
         val ex = MediaExtractor()
@@ -317,15 +431,14 @@ private fun readInfo(c: Context, uri: Uri): List<Pair<String, String>> {
                 fun num(k: String) = runCatching { f.getInteger(k) }.getOrNull()
                 val mime = f.getString(MediaFormat.KEY_MIME).orEmpty()
                 out += "Mengalirkan #${i + 1}" to ""
-                out += "Tipe" to mime.substringBefore('/')
-                out += "Codec" to mime.substringAfter('/').uppercase()
-                num(MediaFormat.KEY_PROFILE)?.let { out += "Profil" to "$it" }
+                out += "Tipe" to if (mime.startsWith("video")) "Video" else if (mime.startsWith("audio")) "Audio" else "Teks"
+                out += "Codec" to codecName(mime)
+                num(MediaFormat.KEY_PROFILE)?.let { out += "Profil" to profileName(mime, it) }
                 num(MediaFormat.KEY_WIDTH)?.let { out += "Resolusi" to "$it x ${num(MediaFormat.KEY_HEIGHT)}" }
                 num(MediaFormat.KEY_FRAME_RATE)?.let { out += "Laju frame" to "$it" }
-                num(MediaFormat.KEY_BIT_RATE)?.let { out += "Laju bit" to "${it / 1000} kbps" }
+                num(MediaFormat.KEY_BIT_RATE)?.let { out += "Laju bit" to if (it >= 1_000_000) "%.1f Mbits/sec".format(it / 1e6) else "${it / 1000} kbits/sec" }
                 num(MediaFormat.KEY_SAMPLE_RATE)?.let { out += "Laju Sampel" to "$it Hz" }
-                num(MediaFormat.KEY_CHANNEL_COUNT)?.let { out += "Saluran" to "$it" }
-                runCatching { out += "Durasi" to fmtTime(f.getLong(MediaFormat.KEY_DURATION) / 1000) }
+                num(MediaFormat.KEY_CHANNEL_COUNT)?.let { out += "Saluran" to when (it) { 1 -> "Mono"; 2 -> "Stereo"; else -> "$it" } }
             }
         } finally { ex.release() }
     }
@@ -353,7 +466,18 @@ fun TrimScreen(exo: ExoPlayer, onClose: () -> Unit) {
             r.release(); l
         }
     }
-    DisposableEffect(Unit) { exo.pause(); onDispose { job?.cancel() } }
+    val preview = remember { ExoPlayer.Builder(c).build().apply { setMediaItem(MediaItem.fromUri(uri)); prepare() } }
+    var cover by remember { mutableStateOf(false) }
+    var coverMs by remember { mutableFloatStateOf(-1f) }
+    var at by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            at = preview.currentPosition
+            if (preview.isPlaying && at >= range.endInclusive) preview.pause()
+            kotlinx.coroutines.delay(100)
+        }
+    }
+    DisposableEffect(Unit) { exo.pause(); onDispose { job?.cancel(); preview.release() } }
     BackHandler(onBack = onClose)
 
     fun export() {
@@ -373,6 +497,19 @@ fun TrimScreen(exo: ExoPlayer, onClose: () -> Unit) {
                     val dst = c.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, v)!!
                     c.contentResolver.openOutputStream(dst)!!.use { o -> tmp.inputStream().use { it.copyTo(o) } }
                 }.isSuccess
+                if (ok && coverMs >= 0) runCatching {
+                    val r = MediaMetadataRetriever()
+                    r.setDataSource(c, uri)
+                    val bmp = r.getFrameAtTime(coverMs.toLong() * 1000, MediaMetadataRetriever.OPTION_CLOSEST)!!
+                    r.release()
+                    val v = ContentValues().apply {
+                        put(MediaStore.Images.Media.DISPLAY_NAME, tmp.nameWithoutExtension + ".jpg")
+                        put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                        put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/NexPlayer")
+                    }
+                    val dst = c.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v)!!
+                    c.contentResolver.openOutputStream(dst)!!.use { bmp.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+                }
                 done(if (ok) "Tersimpan di Movies/NexPlayer" else "Gagal menyimpan")
                 if (ok) onClose()
             }
@@ -387,20 +524,52 @@ fun TrimScreen(exo: ExoPlayer, onClose: () -> Unit) {
             TextButton({ export() }, enabled = !busy) { Text("Done", color = Blue) }
         }
         if (info) {
-            val f = exo.videoFormat
-            Txt("Resolusi: ${f?.width}×${f?.height}\nFormat: MP4\nDurasi hasil: ${fmtTime((range.endInclusive - range.start).toLong())}")
+            val f = preview.videoFormat
+            val secs = (range.endInclusive - range.start) / 1000f
+            val size = runCatching { c.contentResolver.openAssetFileDescriptor(uri, "r")!!.use { it.length } }.getOrDefault(0L)
+            val est = (size * (secs * 1000f / dur)).toLong()
+            listOf("Resolusi" to "${f?.width}×${f?.height}",
+                "Frame Rate" to (f?.frameRate?.takeIf { it > 0 }?.let { "${it.toInt()}FPS" } ?: "-"),
+                "Bit Rate" to "%.2f Mbps".format(est * 8 / 1e6 / secs),
+                "Format" to "MP4", "Estimate Size" to Formatter.formatFileSize(c, est),
+            ).forEach { (k, v) ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), Arrangement.SpaceBetween) { Text(k, color = Color.Gray); Txt(v) }
+            }
         }
         Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
-            if (busy) CircularProgressIndicator(color = Blue)
-            else thumbs.firstOrNull()?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+            androidx.compose.ui.viewinterop.AndroidView(
+                factory = { androidx.media3.ui.PlayerView(it).apply { useController = false; player = preview } },
+                modifier = Modifier.fillMaxSize())
+            if (busy) CircularProgressIndicator(color = Orange)
         }
+        TextButton({
+            if (preview.isPlaying) preview.pause() else {
+                if (at < range.start || at >= range.endInclusive - 200) preview.seekTo(range.start.toLong())
+                preview.play()
+            }
+        }, Modifier.align(Alignment.CenterHorizontally)) { Txt("▶ ${fmtTime(at)}/${fmtTime(dur)}") }
         Row(Modifier.fillMaxWidth().height(56.dp)) {
             thumbs.forEach { Image(it.asImageBitmap(), null, Modifier.weight(1f).fillMaxHeight(), contentScale = ContentScale.Crop) }
         }
-        RangeSlider(range, { if (it.endInclusive - it.start >= 1000f) { range = it; exo.seekTo(it.start.toLong()) } },
-            valueRange = 0f..dur.toFloat(), enabled = !busy)
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-            Txt(fmtTime(range.start.toLong())); Txt(fmtTime(range.endInclusive.toLong()))
+        val colors = SliderDefaults.colors(thumbColor = Orange, activeTrackColor = Orange)
+        if (cover) {
+            Slider(coverMs.coerceAtLeast(0f), { coverMs = it; preview.pause(); preview.seekTo(it.toLong()) },
+                valueRange = 0f..dur.toFloat(), colors = colors)
+            Txt("Swipe to select the cover.", 12)
+        } else {
+            RangeSlider(range, { if (it.endInclusive - it.start >= 1000f) {
+                preview.pause()
+                preview.seekTo((if (it.start != range.start) it.start else it.endInclusive).toLong())
+                range = it
+            } }, valueRange = 0f..dur.toFloat(), enabled = !busy, colors = colors)
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                Txt(fmtTime(range.start.toLong())); Txt(fmtTime(range.endInclusive.toLong()))
+            }
+        }
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
+            listOf("Cover" to true, "Trim" to false).forEach { (t, v) ->
+                TextButton({ cover = v }) { Text(t, color = if (cover == v) Orange else Color.White) }
+            }
         }
     }
 }
