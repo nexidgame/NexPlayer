@@ -187,9 +187,10 @@ fun PlayerMenu(
                         Item("Buka") { audioPicker.launch(arrayOf("audio/*")) }
                         key(fx) {
                             val modes = listOf("Stereo", "Stereo terbalik", "Saluran kiri", "Saluran kanan", "Mono")
-                            Item("Mode stereo: ${modes[AudioFx.mode]}") { AudioFx.mode = (AudioFx.mode + 1) % modes.size; fx++ }
+                            Item("Mode stereo: ${modes[AudioFx.mode]}") { AudioFx.mode = (AudioFx.mode + 1) % modes.size; fx++; if (!act.fxInstalled) act.useSwAudio(act.swAudio) }
                             Stepper("Sinkronisasi", "${AudioFx.delayMs} ms",
-                                { AudioFx.delayMs -= 100; fx++ }, { AudioFx.delayMs += 100; fx++ })
+                                { AudioFx.delayMs -= 100; fx++; if (!act.fxInstalled) act.useSwAudio(act.swAudio) },
+                                { AudioFx.delayMs += 100; fx++; if (!act.fxInstalled) act.useSwAudio(act.swAudio) })
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.weight(1f)) { Text("Sinkron AV", color = Color.Gray) }

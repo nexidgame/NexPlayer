@@ -191,7 +191,7 @@ fun PlayerScreen(act: PlayerActivity, exo: ExoPlayer) {
             override fun onTracksChanged(t: Tracks) { tracks = t }
             override fun onVideoSizeChanged(videoSize: VideoSize) { act.autoOrient(videoSize.width, videoSize.height) }
             override fun onPlayerError(error: PlaybackException) {
-                osd = Osd("Gagal memutar (${error.errorCodeName})", 2500)
+                osd = Osd("Gagal memutar (${error.errorCodeName})\n${error.cause?.cause ?: error.cause}", 15000)
                 controls = true
             }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {

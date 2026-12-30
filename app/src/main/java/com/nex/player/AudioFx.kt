@@ -13,9 +13,12 @@ import androidx.media3.exoplayer.source.*
 import java.nio.ByteBuffer
 
 /** Mode stereo (0 stereo, 1 terbalik, 2 kiri, 3 kanan, 4 mono) dan jeda audio. */
-object AudioFx : BaseAudioProcessor() {
-    @Volatile var mode = 0
-    @Volatile var delayMs = 0
+class AudioFx : BaseAudioProcessor() {
+    companion object {
+        @Volatile var mode = 0
+        @Volatile var delayMs = 0
+        val needed get() = mode != 0 || delayMs != 0
+    }
     private var applied = 0
 
     override fun onConfigure(f: AudioProcessor.AudioFormat) =
@@ -50,7 +53,9 @@ object AudioFx : BaseAudioProcessor() {
 
 open class NexRenderers(c: Context) : DefaultRenderersFactory(c) {
     override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
-        DefaultAudioSink.Builder(context).setAudioProcessors(arrayOf<AudioProcessor>(AudioFx))
+        // jalur audio bawaan tidak disentuh selama fitur ini tidak dipakai
+        if (!AudioFx.needed) super.buildAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams)!!
+        else DefaultAudioSink.Builder(context).setAudioProcessors(arrayOf<AudioProcessor>(AudioFx()))
             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams).build()
 }
 
