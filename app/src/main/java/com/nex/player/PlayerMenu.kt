@@ -14,6 +14,11 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -453,20 +458,12 @@ fun TrimScreen(exo: ExoPlayer, onClose: () -> Unit) {
     val item = remember { exo.currentMediaItem } ?: return
     val uri = item.localConfiguration?.uri ?: return
     val dur = remember { exo.duration.coerceAtLeast(1L) }
-    var range by remember { mutableStateOf(0f..dur.toFloat()) }
+    val win = minOf(dur, 600_000L).toFloat() // jendela maksimal 10 menit
+    var range by remember { mutableStateOf(0f..win) }
+    var ask by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf(false) }
     var job by remember { mutableStateOf<Transformer?>(null) }
-    val thumbs by produceState(emptyList<Bitmap>()) {
-        value = withContext(Dispatchers.IO) {
-            val r = MediaMetadataRetriever()
-            val l = runCatching {
-                r.setDataSource(c, uri)
-                (0 until 8).mapNotNull { r.getScaledFrameAtTime(dur * 1000 * it / 8, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 120, 120) }
-            }.getOrDefault(emptyList())
-            r.release(); l
-        }
-    }
     val preview = remember { ExoPlayer.Builder(c).build().apply { setMediaItem(MediaItem.fromUri(uri)); prepare() } }
     var cover by remember { mutableStateOf(false) }
     var coverMs by remember { mutableFloatStateOf(-1f) }
@@ -478,8 +475,10 @@ fun TrimScreen(exo: ExoPlayer, onClose: () -> Unit) {
             kotlinx.coroutines.delay(100)
         }
     }
+    fun close() { if (range != 0f..win || coverMs >= 0) ask = true else onClose() }
+    BackHandler { close() }
     DisposableEffect(Unit) { exo.pause(); onDispose { job?.cancel(); preview.release() } }
-    BackHandler(onBack = onClose)
+    
 
     fun export() {
         busy = true
@@ -520,7 +519,7 @@ fun TrimScreen(exo: ExoPlayer, onClose: () -> Unit) {
 
     Column(Modifier.fillMaxSize().background(Color.Black).clickable(null, null) {}.systemBarsPadding().padding(12.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            IconButton(onClose) { Icon(Icons.Filled.Close, "Tutup", tint = Color.White) }
+            IconButton({ close() }) { Icon(Icons.Filled.Close, "Tutup", tint = Color.White) }
             TextButton({ info = !info }) { Text("Export Settings ▾", color = Color.White) }
             TextButton({ export() }, enabled = !busy) { Text("Done", color = Blue) }
         }
@@ -548,28 +547,111 @@ fun TrimScreen(exo: ExoPlayer, onClose: () -> Unit) {
                 if (at < range.start || at >= range.endInclusive - 200) preview.seekTo(range.start.toLong())
                 preview.play()
             }
-        }, Modifier.align(Alignment.CenterHorizontally)) { Txt("▶ ${fmtTime(at)}/${fmtTime(dur)}") }
-        Row(Modifier.fillMaxWidth().height(56.dp)) {
-            thumbs.forEach { Image(it.asImageBitmap(), null, Modifier.weight(1f).fillMaxHeight(), contentScale = ContentScale.Crop) }
-        }
-        val colors = SliderDefaults.colors(thumbColor = Orange, activeTrackColor = Orange)
-        if (cover) {
-            Slider(coverMs.coerceAtLeast(0f), { coverMs = it; preview.pause(); preview.seekTo(it.toLong()) },
-                valueRange = 0f..dur.toFloat(), colors = colors)
-            Txt("Swipe to select the cover.", 12)
-        } else {
-            RangeSlider(range, { if (it.endInclusive - it.start >= 1000f) {
-                preview.pause()
-                preview.seekTo((if (it.start != range.start) it.start else it.endInclusive).toLong())
-                range = it
-            } }, valueRange = 0f..dur.toFloat(), enabled = !busy, colors = colors)
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                Txt(fmtTime(range.start.toLong())); Txt(fmtTime(range.endInclusive.toLong()))
-            }
+        }, Modifier.align(Alignment.CenterHorizontally)) { val len = (range.endInclusive - range.start).toLong()
+            Txt("▶ ${fmtTime((at - range.start.toLong()).coerceIn(0L, len))}/${fmtTime(len)}") }
+        if (!cover) Text("Edit up to 10:00", Modifier.align(Alignment.End), color = Color.Gray, fontSize = 11.sp)
+        Timeline(uri, dur, win, range, if (cover) coverMs.coerceAtLeast(range.start) else null, !busy,
+            onRange = { r, seek -> range = r; preview.pause(); preview.seekTo(seek.toLong()) },
+            onCover = { coverMs = it; preview.pause(); preview.seekTo(it.toLong()) })
+        if (cover) Text("Swipe to select the cover.", Modifier.align(Alignment.CenterHorizontally), color = Color.Gray, fontSize = 12.sp)
+        else Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+            Txt(fmtTime(range.start.toLong())); Txt(fmtTime(range.endInclusive.toLong()))
         }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
             listOf("Cover" to true, "Trim" to false).forEach { (t, v) ->
                 TextButton({ cover = v }) { Text(t, color = if (cover == v) Orange else Color.White) }
+            }
+        }
+    }
+    if (ask) AlertDialog(
+        onDismissRequest = { ask = false },
+        containerColor = Color.White,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(2.dp),
+        title = { Text("Buang perubahan?", color = Color(0xFF2B2F42), fontSize = 18.sp) },
+        text = { Text("Apakah anda yakin ingin membuang semua perubahan?", color = Color(0xFF2B2F42)) },
+        dismissButton = { TextButton({ ask = false }) { Text("Batal", color = Color(0xFF9096AD)) } },
+        confirmButton = { TextButton({ ask = false; onClose() }) { Text("Membuang", color = Color(0xFFE8385A)) } },
+    )
+}
+
+/** Trim: geser strip untuk memindah jendela, geser pegangan untuk memendekkan.
+ *  Cover (cover != null): strip bergeser di bawah garis tengah. */
+@Composable
+private fun Timeline(
+    uri: Uri, dur: Long, win: Float, range: ClosedFloatingPointRange<Float>, cover: Float?, enabled: Boolean,
+    onRange: (ClosedFloatingPointRange<Float>, Float) -> Unit, onCover: (Float) -> Unit,
+) {
+    val c = LocalContext.current
+    var view by remember { mutableFloatStateOf(0f) } // waktu di tepi kiri bingkai
+    var width by remember { mutableFloatStateOf(1f) }
+    val step = win / 8
+    val tiles = remember { mutableStateMapOf<Int, Bitmap>() }
+    val latest by rememberUpdatedState(range)
+    val latestCover by rememberUpdatedState(cover)
+    val first = (((cover?.minus(win / 2)) ?: view) / step).toInt()
+    LaunchedEffect(first) {
+        withContext(Dispatchers.IO) {
+            val r = MediaMetadataRetriever()
+            runCatching {
+                r.setDataSource(c, uri)
+                for (i in first - 1..first + 10) {
+                    if (i < 0 || i * step >= dur || tiles.containsKey(i)) continue
+                    r.getScaledFrameAtTime((i * step * 1000).toLong(), MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 120, 120)
+                        ?.let { tiles[i] = it }
+                }
+            }
+            r.release()
+        }
+    }
+    Canvas(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(56.dp)
+        .onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }
+        .pointerInput(enabled, cover != null) {
+            if (!enabled) return@pointerInput
+            var mode = 0 // 0 geser strip, 1 pegangan kiri, 2 pegangan kanan
+            detectHorizontalDragGestures(onDragStart = { o ->
+                val l = (latest.start - view) / win * width
+                val r = (latest.endInclusive - view) / win * width
+                mode = when {
+                    latestCover != null -> 0
+                    kotlin.math.abs(o.x - l) < 28.dp.toPx() -> 1
+                    kotlin.math.abs(o.x - r) < 28.dp.toPx() -> 2
+                    else -> 0
+                }
+            }) { ch, dx ->
+                ch.consume()
+                val d = dx / width * win
+                val s = latest.start
+                val e = latest.endInclusive
+                val now = latestCover
+                when {
+                    now != null -> onCover((now - d).coerceIn(s, e))
+                    mode == 1 -> { val n = (s + d).coerceIn(view, e - 1000f); onRange(n..e, n) }
+                    mode == 2 -> { val n = (e + d).coerceIn(s + 1000f, minOf(view + win, dur.toFloat())); onRange(s..n, n) }
+                    else -> {
+                        val moved = (view - d).coerceIn(0f, dur - win) - view
+                        view += moved
+                        onRange((s + moved)..(e + moved), s + moved)
+                    }
+                }
+            }
+        }) {
+        val left = if (cover != null) cover - win / 2 else view
+        val tw = size.width / 8
+        clipRect {
+            tiles.forEach { (i, bmp) ->
+                val x = (i * step - left) / win * size.width
+                if (x > -tw && x < size.width) drawImage(bmp.asImageBitmap(),
+                    dstOffset = androidx.compose.ui.unit.IntOffset(x.toInt(), 0),
+                    dstSize = androidx.compose.ui.unit.IntSize(tw.toInt() + 1, size.height.toInt()))
+            }
+        }
+        if (cover != null) drawLine(Orange, Offset(size.width / 2, -8f), Offset(size.width / 2, size.height + 8f), 3.dp.toPx())
+        else {
+            val l = (range.start - view) / win * size.width
+            val r = (range.endInclusive - view) / win * size.width
+            drawRect(Color.White, Offset(l, 0f), androidx.compose.ui.geometry.Size(r - l, size.height), style = Stroke(3.dp.toPx()))
+            listOf(l, r).forEach { x ->
+                drawRect(Color.White, Offset(x - 5.dp.toPx(), 0f), androidx.compose.ui.geometry.Size(10.dp.toPx(), size.height))
             }
         }
     }
