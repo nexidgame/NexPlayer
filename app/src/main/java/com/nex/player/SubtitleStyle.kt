@@ -48,8 +48,8 @@ fun SubtitleStyle(pick: String?, onPick: (String) -> Unit, scale: Int, onScale: 
         }
     }
     var more by remember { mutableStateOf(false) }
-    key(tick) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
+            tick.let { } // dibaca agar tampilan diperbarui saat nilai berubah
             @Composable fun check(label: String, k: String, def: Boolean, enabled: Boolean = true, m: Modifier = Modifier) =
                 Row(m.clickable(enabled = enabled) { put { putBoolean(k, !p.getBoolean(k, def)) } }, verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(p.getBoolean(k, def), { v -> put { putBoolean(k, v) } }, enabled = enabled,
@@ -127,7 +127,6 @@ fun SubtitleStyle(pick: String?, onPick: (String) -> Unit, scale: Int, onScale: 
                 off("Abaikan jenis fon rusak yang ada di subtitel SSA (percobaan)", false)
             }
         }
-    }
 }
 
 @Composable
