@@ -267,10 +267,12 @@ fun PlayerScreen(act: PlayerActivity, exo: ExoPlayer) {
                     useController = false
                     setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
                     player = exo
-                    val view = this
+                    subtitleView?.visibility = android.view.View.GONE
+                    val own = SubView(c).also { tag = it }
+                    own.place(this)
                     exo.addListener(object : Player.Listener {
                         override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) {
-                            view.subtitleView?.setCues(alignCues(c, cueGroup.cues))
+                            own.setCues(cueGroup.cues)
                         }
                     })
                 }
@@ -278,7 +280,7 @@ fun PlayerScreen(act: PlayerActivity, exo: ExoPlayer) {
             update = {
                 if (it.player !== exo) it.player = exo
                 it.resizeMode = if (ratio != 0) AspectRatioFrameLayout.RESIZE_MODE_FILL else RESIZE_MODES[resize]
-                if (styleVer >= 0) it.subtitleView?.let { v -> applySubStyle(ctx, v, subScale) }
+                if (styleVer >= 0 && subScale > 0) (it.tag as? SubView)?.place(it)
             },
             modifier = if (ratio == 0) Modifier.fillMaxSize() else Modifier.fillMaxSize().wrapContentSize().aspectRatio(
                 when (ratio) { 1 -> 1f; 2 -> 3f / 4f; 3 -> 9f / 16f; else -> (-ratio / 1000).toFloat() / (-ratio % 1000).coerceAtLeast(1) }),

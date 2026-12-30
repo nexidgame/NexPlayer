@@ -55,8 +55,6 @@ import androidx.media3.transformer.Composition
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
-import androidx.media3.ui.CaptionStyleCompat
-import androidx.media3.ui.SubtitleView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -64,19 +62,6 @@ import java.util.Date
 
 private val Orange = Color(0xFFF5A623)
 private val Blue = Color(0xFF4DA3F7)
-private val FONTS = listOf("Standar", "Sans Serif", "Serif", "Monospace")
-private val COLORS = listOf(Color.White, Color.Yellow, Color.Cyan, Color.Green, Color.Black)
-
-fun alignCues(c: Context, cues: List<androidx.media3.common.text.Cue>): List<androidx.media3.common.text.Cue> {
-    val a = c.getSharedPreferences("nex_sub", 0).getInt("align", 1)
-    if (a == 1) return cues
-    return cues.map {
-        if (it.bitmap != null) it else it.buildUpon()
-            .setTextAlignment(if (a == 0) android.text.Layout.Alignment.ALIGN_NORMAL else android.text.Layout.Alignment.ALIGN_OPPOSITE)
-            .setPosition(if (a == 0) 0.02f else 0.98f)
-            .setPositionAnchor(if (a == 0) 0 else 2).build()
-    }
-}
 
 /** Geser dan ubah kecepatan waktu file SRT/VTT luar. */
 private fun retime(act: PlayerActivity, exo: ExoPlayer) {
@@ -103,23 +88,6 @@ private fun retime(act: PlayerActivity, exo: ExoPlayer) {
         TextButton(plus) { Text("+", fontSize = 22.sp) }
     }
 
-fun applySubStyle(c: Context, v: SubtitleView, scale: Int) {
-    val p = c.getSharedPreferences("nex_sub", 0)
-    v.setApplyEmbeddedStyles(false)
-    v.setStyle(CaptionStyleCompat(
-        COLORS[p.getInt("color", 0)].toArgb(),
-        if (p.getBoolean("bg", false)) android.graphics.Color.BLACK else 0,
-        if (p.getBoolean("window", false)) 0x99000000.toInt() else 0,
-        if (p.getBoolean("edge", true)) CaptionStyleCompat.EDGE_TYPE_OUTLINE else CaptionStyleCompat.EDGE_TYPE_NONE,
-        android.graphics.Color.BLACK,
-        android.graphics.Typeface.create(
-            listOf(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.SANS_SERIF,
-                android.graphics.Typeface.SERIF, android.graphics.Typeface.MONOSPACE)[p.getInt("font", 0)],
-            if (p.getBoolean("bold", true)) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)))
-    v.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * scale / 100f * p.getInt("zoom", 100) / 100f)
-    v.setBottomPaddingFraction(p.getInt("bottom", 8) / 100f)
-}
-
 /** page: 0 menu, 1 audio, 2 subtitel, 3 sesuaikan, 4 rasio, 5 daftar putar, 6 streaming, 7 informasi */
 @Composable
 fun PlayerMenu(
@@ -129,6 +97,7 @@ fun PlayerMenu(
     onOpenSub: () -> Unit, onTrim: () -> Unit, onClose: () -> Unit,
 ) {
     var page by remember { mutableIntStateOf(start) }
+    var pick by remember { mutableStateOf("cText") }
     var fx by remember { mutableIntStateOf(0) }
     val audioPicker = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { u ->
@@ -141,7 +110,7 @@ fun PlayerMenu(
             exo.prepare()
         }
     }
-    val back = { if (page == 0) onClose() else page = if (page == 3 || page == 9) 2 else 0 }
+    val back = { if (page == 0) onClose() else page = if (page == 10) 3 else if (page == 3 || page == 9) 2 else 0 }
     BackHandler(onBack = back)
     Box(Modifier.fillMaxSize().clickable(null, null, onClick = onClose)) {
         val land = androidx.compose.ui.platform.LocalConfiguration.current.orientation == 2
@@ -152,7 +121,7 @@ fun PlayerMenu(
                 .clickable(null, null) {}.navigationBarsPadding().padding(12.dp),
         ) {
             val titles = listOf("", "Trek Audio", "Subtitel", "Penyesuaian Sulih Teks", "Aspek Rasio",
-                "Sedang Diputar (${exo.mediaItemCount})", "Streaming Jaringan", "Informasi", "", "Panel")
+                "Sedang Diputar (${exo.mediaItemCount})", "Streaming Jaringan", "Informasi", "", "Panel", when (pick) { "cText" -> "Warna teks"; "cEdge" -> "Warna tepian"; else -> "Warna Latar Belakang" })
             if (page > 0) Row(Modifier.clickable { back() }.padding(vertical = 8.dp)) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali", tint = Color.White)
                 Spacer(Modifier.width(12.dp)); Txt(titles[page], 18)
@@ -233,36 +202,7 @@ fun PlayerMenu(
                         Item("Sesuaikan") { page = 3 }
                     }
                 }
-                3 -> Column(Modifier.verticalScroll(rememberScrollState())) {
-                    val p = act.getSharedPreferences("nex_sub", 0)
-                    var tick by remember { mutableIntStateOf(0) }
-                    fun put(f: SharedPreferences.Editor.() -> Unit) { p.edit().apply(f).apply(); tick++; onStyle() }
-                    key(tick) {
-                        Txt("Tata Letak", 15)
-                        val al = listOf("Kiri", "Tengah", "Kanan")
-                        Item("Penyelarasan: ${al[p.getInt("align", 1)]}") { put { putInt("align", (p.getInt("align", 1) + 1) % 3) } }
-                        Check("Latar Belakang", p.getBoolean("window", false)) { put { putBoolean("window", it) } }
-                        Txt("Batas Bawah: ${p.getInt("bottom", 8)}")
-                        Slider(p.getInt("bottom", 8).toFloat(), { put { putInt("bottom", it.toInt()) } }, valueRange = 0f..50f)
-                        Txt("Teks", 15)
-                        Item("Fon: ${FONTS[p.getInt("font", 0)]}") { put { putInt("font", (p.getInt("font", 0) + 1) % FONTS.size) } }
-                        Txt("Ukuran: $scale%")
-                        Slider(scale.toFloat(), { onScale(it.toInt()) }, valueRange = 50f..250f)
-                        Txt("Skala: ${p.getInt("zoom", 100)}%")
-                        Slider(p.getInt("zoom", 100).toFloat(), { put { putInt("zoom", it.toInt()) } }, valueRange = 50f..200f)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Txt("Warna")
-                            COLORS.forEachIndexed { i, col ->
-                                Box(Modifier.padding(start = 12.dp).size(28.dp).background(col)
-                                    .border(2.dp, if (p.getInt("color", 0) == i) Blue else Color.Gray)
-                                    .clickable { put { putInt("color", i) } })
-                            }
-                        }
-                        Check("Tebal", p.getBoolean("bold", true)) { put { putBoolean("bold", it) } }
-                        Check("Warna latar belakang", p.getBoolean("bg", false)) { put { putBoolean("bg", it) } }
-                        Check("Tepian", p.getBoolean("edge", true)) { put { putBoolean("edge", it) } }
-                    }
-                }
+                3, 10 -> SubtitleStyle(if (page == 10) pick else null, { pick = it; page = 10 }, scale, onScale, onStyle)
                 4 -> Column(Modifier.verticalScroll(rememberScrollState())) {
                     var w by remember { mutableStateOf("16") }
                     var h by remember { mutableStateOf("9") }
