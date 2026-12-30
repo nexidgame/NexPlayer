@@ -9,7 +9,6 @@ import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import android.text.format.Formatter
-import android.util.Size
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
@@ -338,7 +337,7 @@ private fun Playlist(exo: ExoPlayer) {
                 value = withContext(Dispatchers.IO) {
                     val uri = m.localConfiguration?.uri
                     if (uri == null || uri.scheme?.startsWith("http") == true) return@withContext null to ""
-                    val bmp = runCatching { c.contentResolver.loadThumbnail(uri, Size(240, 135), null) }.getOrNull()
+                    val bmp = runCatching { smartThumb(c, uri, 240) }.getOrNull()
                     val r = MediaMetadataRetriever()
                     val label = runCatching {
                         r.setDataSource(c, uri)

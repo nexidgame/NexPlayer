@@ -119,6 +119,37 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.roundToInt
 
+/** Gambar dianggap hitam bila rata-rata kecerahannya sangat rendah. */
+private fun brightness(b: Bitmap): Int {
+    var sum = 0
+    for (y in 0 until 12) for (x in 0 until 12) {
+        val p = b.getPixel((b.width - 1) * x / 11, (b.height - 1) * y / 11)
+        sum += (android.graphics.Color.red(p) * 3 + android.graphics.Color.green(p) * 6 + android.graphics.Color.blue(p)) / 10
+    }
+    return sum / 144
+}
+
+/** Thumbnail sistem; kalau hitam, cari frame yang lebih terang di bagian lain video. */
+internal fun smartThumb(ctx: Context, uri: android.net.Uri, size: Int): Bitmap? {
+    var best = runCatching { ctx.contentResolver.loadThumbnail(uri, Size(size, size), null) }.getOrNull()
+    var score = best?.let { brightness(it) } ?: -1
+    if (score >= 30) return best
+    val r = android.media.MediaMetadataRetriever()
+    runCatching {
+        r.setDataSource(ctx, uri)
+        val dur = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toLong()
+        for (percent in intArrayOf(10, 25, 40, 60)) {
+            val b = r.getScaledFrameAtTime(dur * percent * 10,
+                android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, size, size) ?: continue
+            val s = brightness(b)
+            if (s > score) { best = b; score = s }
+            if (s >= 30) break
+        }
+    }
+    r.release()
+    return best
+}
+
 internal object Thumbs {
     private val cache = object : LruCache<Long, Bitmap>((Runtime.getRuntime().maxMemory() / 10).toInt()) {
         override fun sizeOf(key: Long, value: Bitmap) = value.byteCount
@@ -127,7 +158,7 @@ internal object Thumbs {
     fun get(id: Long): Bitmap? = cache.get(id)
 
     suspend fun load(ctx: Context, v: Video): Bitmap? = withContext(Dispatchers.IO) {
-        runCatching { ctx.contentResolver.loadThumbnail(v.uri, Size(720, 720), null) }
+        runCatching { smartThumb(ctx, v.uri, 720) }
             .getOrNull()
             ?.also { cache.put(v.id, it) }
     }
