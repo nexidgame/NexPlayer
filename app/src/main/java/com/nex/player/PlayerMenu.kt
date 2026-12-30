@@ -14,7 +14,18 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.animation.core.AnimationState
+import androidx.compose.animation.core.animateDecay
+import androidx.compose.animation.core.exponentialDecay
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -464,7 +475,7 @@ fun TrimScreen(exo: ExoPlayer, onClose: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf(false) }
     var job by remember { mutableStateOf<Transformer?>(null) }
-    val preview = remember { ExoPlayer.Builder(c).build().apply { setMediaItem(MediaItem.fromUri(uri)); prepare() } }
+    val preview = remember { ExoPlayer.Builder(c).build().apply { setSeekParameters(androidx.media3.exoplayer.SeekParameters.CLOSEST_SYNC); setMediaItem(MediaItem.fromUri(uri)); prepare() } }
     var cover by remember { mutableStateOf(false) }
     var coverMs by remember { mutableFloatStateOf(-1f) }
     var at by remember { mutableLongStateOf(0L) }
@@ -589,60 +600,90 @@ private fun Timeline(
     val latest by rememberUpdatedState(range)
     val latestCover by rememberUpdatedState(cover)
     val first = (((cover?.minus(win / 2)) ?: view) / step).toInt()
-    LaunchedEffect(first) {
+    val wanted by rememberUpdatedState(first)
+    LaunchedEffect(uri) {
         withContext(Dispatchers.IO) {
             val r = MediaMetadataRetriever()
-            runCatching {
+            try {
                 r.setDataSource(c, uri)
-                for (i in first - 1..first + 10) {
-                    if (i < 0 || i * step >= dur || tiles.containsKey(i)) continue
-                    r.getScaledFrameAtTime((i * step * 1000).toLong(), MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 120, 120)
-                        ?.let { tiles[i] = it }
-                }
-            }
-            r.release()
-        }
-    }
-    Canvas(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(56.dp)
-        .onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }
-        .pointerInput(enabled, cover != null) {
-            if (!enabled) return@pointerInput
-            var mode = 0 // 0 geser strip, 1 pegangan kiri, 2 pegangan kanan
-            detectHorizontalDragGestures(onDragStart = { o ->
-                val l = (latest.start - view) / win * width
-                val r = (latest.endInclusive - view) / win * width
-                mode = when {
-                    latestCover != null -> 0
-                    kotlin.math.abs(o.x - l) < 28.dp.toPx() -> 1
-                    kotlin.math.abs(o.x - r) < 28.dp.toPx() -> 2
-                    else -> 0
-                }
-            }) { ch, dx ->
-                ch.consume()
-                val d = dx / width * win
-                val s = latest.start
-                val e = latest.endInclusive
-                val now = latestCover
-                when {
-                    now != null -> onCover((now - d).coerceIn(s, e))
-                    mode == 1 -> { val n = (s + d).coerceIn(view, e - 1000f); onRange(n..e, n) }
-                    mode == 2 -> { val n = (e + d).coerceIn(s + 1000f, minOf(view + win, dur.toFloat())); onRange(s..n, n) }
-                    else -> {
-                        val moved = (view - d).coerceIn(0f, dur - win) - view
-                        view += moved
-                        onRange((s + moved)..(e + moved), s + moved)
+                snapshotFlow { wanted }.collectLatest { f ->
+                    // yang terlihat dulu, lalu cadangan kiri dan kanan
+                    for (i in (f..f + 8) + (f + 9..f + 20) + (f - 1 downTo f - 8)) {
+                        if (i < 0 || i * step >= dur || tiles.containsKey(i)) continue
+                        r.getScaledFrameAtTime((i * step * 1000).toLong(), MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 360, 360)
+                            ?.let { tiles[i] = it }
+                        yield()
                     }
                 }
+            } finally { r.release() }
+        }
+    }
+    // gerakan bersama untuk geser jari dan luncuran
+    var mode by remember { mutableIntStateOf(0) } // 0 strip, 1 pegangan kiri, 2 pegangan kanan
+    var fling by remember { mutableStateOf<Job?>(null) }
+    var touchX by remember { mutableFloatStateOf(0f) }
+    val scope = rememberCoroutineScope()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    fun move(dx: Float) {
+        val d = dx / width * win
+        val s = latest.start
+        val e = latest.endInclusive
+        val now = latestCover
+        when {
+            now != null -> onCover((now - d).coerceIn(s, e))
+            mode == 1 -> { val n = (s + d).coerceIn(view, e - 1000f); onRange(n..e, n) }
+            mode == 2 -> { val n = (e + d).coerceIn(s + 1000f, minOf(view + win, dur.toFloat())); onRange(s..n, n) }
+            else -> {
+                val moved = (view - d).coerceIn(0f, dur - win) - view
+                view += moved
+                onRange((s + moved)..(e + moved), s + moved)
             }
-        }) {
+        }
+    }
+    val drag = rememberDraggableState { move(it) }
+    Canvas(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(56.dp)
+        .onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }
+        .pointerInput(Unit) {
+            awaitEachGesture { // sentuhan menghentikan luncuran dan mencatat posisinya
+                val down = awaitFirstDown(requireUnconsumed = false)
+                fling?.cancel()
+                touchX = down.position.x
+            }
+        }
+        .draggable(drag, Orientation.Horizontal, enabled = enabled,
+            onDragStarted = {
+                val grab = with(density) { 28.dp.toPx() }
+                mode = when {
+                    latestCover != null -> 0
+                    kotlin.math.abs(touchX - (latest.start - view) / win * width) < grab -> 1
+                    kotlin.math.abs(touchX - (latest.endInclusive - view) / win * width) < grab -> 2
+                    else -> 0
+                }
+            },
+            onDragStopped = { velocity ->
+                if (mode == 0) fling = scope.launch {
+                    var last = 0f
+                    AnimationState(0f, velocity).animateDecay(exponentialDecay(frictionMultiplier = 0.6f)) {
+                        move(value - last); last = value
+                    }
+                }
+            })
+    ) {
         val left = if (cover != null) cover - win / 2 else view
         val tw = size.width / 8
         clipRect {
             tiles.forEach { (i, bmp) ->
                 val x = (i * step - left) / win * size.width
-                if (x > -tw && x < size.width) drawImage(bmp.asImageBitmap(),
-                    dstOffset = androidx.compose.ui.unit.IntOffset(x.toInt(), 0),
-                    dstSize = androidx.compose.ui.unit.IntSize(tw.toInt() + 1, size.height.toInt()))
+                if (x > -tw && x < size.width) {
+                    val sw = minOf(bmp.width, (bmp.height * tw / size.height).toInt()).coerceAtLeast(1)
+                    val sh = minOf(bmp.height, (sw * size.height / tw).toInt()).coerceAtLeast(1)
+                    drawImage(bmp.asImageBitmap(),
+                        srcOffset = androidx.compose.ui.unit.IntOffset((bmp.width - sw) / 2, (bmp.height - sh) / 2),
+                        srcSize = androidx.compose.ui.unit.IntSize(sw, sh),
+                        dstOffset = androidx.compose.ui.unit.IntOffset(x.toInt(), 0),
+                        dstSize = androidx.compose.ui.unit.IntSize(tw.toInt() + 1, size.height.toInt()),
+                        filterQuality = FilterQuality.High)
+                }
             }
         }
         if (cover != null) drawLine(Orange, Offset(size.width / 2, -8f), Offset(size.width / 2, size.height + 8f), 3.dp.toPx())
