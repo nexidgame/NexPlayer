@@ -118,17 +118,18 @@ fun PlayerMenu(
             Modifier.align(if (land) Alignment.TopEnd else Alignment.BottomEnd)
                 .then(if (land) Modifier.width(380.dp) else Modifier.fillMaxWidth())
                 // menu ikon: setinggi isinya; halaman lain tetap tinggi agar bisa digulir
-                .then(if (page == 0) Modifier.wrapContentHeight() else Modifier.fillMaxHeight(if (land) 1f else 0.6f))
+                .then(if (page == 0 || page == 1 || page == 2 || page == 4 || page == 6) Modifier.wrapContentHeight() else Modifier.fillMaxHeight(if (land) 1f else 0.6f))
                 .background(Brush.verticalGradient(
                     if (land) listOf(Color(0xD9000000), Color(0xD9000000))
                     else listOf(Color(if (page == 0) 0x00000000 else 0x66000000), Color(0xF2000000))))
-                .clickable(null, null) {}.navigationBarsPadding().padding(12.dp),
+                .clickable(null, null) {}.navigationBarsPadding().padding(horizontal = if (page == 0) 12.dp else 24.dp, vertical = 12.dp),
         ) {
             val titles = listOf("", "Trek Audio", "Subtitel", "Penyesuaian Sulih Teks", "Aspek Rasio",
                 "Sedang Diputar (${exo.mediaItemCount})", "Streaming Jaringan", "Informasi", "", "Panel", when (pick) { "cText" -> "Warna teks"; "cEdge" -> "Warna tepian"; else -> "Warna Latar Belakang" })
             if (page > 0) Row(Modifier.clickable { back() }.padding(vertical = 8.dp)) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali", tint = Color.White)
-                Spacer(Modifier.width(12.dp)); Txt(titles[page], 18)
+                Spacer(Modifier.width(12.dp))
+                Text(titles[page], color = Color.White, fontSize = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
             } else Spacer(Modifier.height(if (land) 0.dp else 24.dp))
             when (page) {
                 0 -> listOf(
@@ -162,7 +163,10 @@ fun PlayerMenu(
                         tracks.groups.filter { it.type == type }.forEach { g ->
                             (0 until g.length).filter { g.isTrackSupported(it) }.forEach { i ->
                                 val f = g.getTrackFormat(i)
-                                Radio(f.label ?: f.language ?: "${titles[page]} #${++n}", !off && g.isTrackSelected(i)) {
+                                val id = java.util.Locale("id")
+                                val lang = f.language?.takeIf { it != "und" }?.let { java.util.Locale.forLanguageTag(it).getDisplayLanguage(id) }
+                                val name = listOfNotNull("${titles[page]} #${++n}", f.label ?: lang).joinToString(" - ")
+                                Radio(name, !off && g.isTrackSelected(i)) {
                                     select(TrackSelectionOverride(g.mediaTrackGroup, i))
                                 }
                             }
@@ -171,18 +175,14 @@ fun PlayerMenu(
                     }
                     if (page == 1) {
                         Check("Gunakan dekoder audio SW", act.swAudio) { act.useSwAudio(it) }
-                        HorizontalDivider()
+                        HorizontalDivider(Modifier.padding(top = 12.dp, bottom = 4.dp), color = Color(0xFF1E1E1E))
                         Item("Buka") { audioPicker.launch(arrayOf("audio/*")) }
-                        key(fx) {
-                            val modes = listOf("Stereo", "Stereo terbalik", "Saluran kiri", "Saluran kanan", "Mono")
-                            Item("Mode stereo: ${modes[AudioFx.mode]}") { AudioFx.mode = (AudioFx.mode + 1) % modes.size; fx++; if (!act.fxInstalled) act.useSwAudio(act.swAudio) }
-                            Stepper("Sinkronisasi", "${AudioFx.delayMs} ms",
-                                { AudioFx.delayMs -= 100; fx++; if (!act.fxInstalled) act.useSwAudio(act.swAudio) },
-                                { AudioFx.delayMs += 100; fx++; if (!act.fxInstalled) act.useSwAudio(act.swAudio) })
+                        listOf("Mode stereo", "Sinkronisasi").forEach {
+                            Text(it, Modifier.padding(vertical = 12.dp), color = Color.Gray, fontSize = 14.sp)
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.weight(1f)) { Text("Sinkron AV", color = Color.Gray) }
-                            Checkbox(true, null, enabled = false)
+                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.weight(1f)) { Text("Sinkron AV", color = Color.Gray, fontSize = 14.sp) }
+                            Checkbox(false, null, enabled = false)
                         }
                     } else {
                         Item("Buka") { onOpenSub() }
@@ -263,11 +263,11 @@ fun PlayerMenu(
     Box(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp)) { Txt(t) }
 @Composable private fun Radio(t: String, on: Boolean, onClick: () -> Unit) =
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
-        RadioButton(on, onClick); Txt(t)
+        RadioButton(on, onClick, colors = RadioButtonDefaults.colors(selectedColor = Color(0xFF64B5F6), unselectedColor = Color(0xFF4A5270))); Txt(t)
     }
 @Composable private fun Check(t: String, on: Boolean, set: (Boolean) -> Unit) =
     Row(Modifier.fillMaxWidth().clickable { set(!on) }, verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(on, set); Txt(t)
+        Checkbox(on, set, colors = CheckboxDefaults.colors(checkedColor = Color(0xFF64B5F6), uncheckedColor = Color(0xFF4A5270))); Txt(t)
     }
 
 @Composable

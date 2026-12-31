@@ -110,7 +110,6 @@ class PlayerActivity : ComponentActivity() {
     var subSource: android.net.Uri? = null
     var subDelay = 0
     var subSpeed = 100
-    var fxInstalled = false
     var swAudio = false
         private set
 
@@ -124,8 +123,7 @@ class PlayerActivity : ComponentActivity() {
             val list = MediaCodecUtil.getDecoderInfos(mime, secure, tunneling)
             if (dec == 2 || (swAudio && mime.startsWith("audio/"))) list.sortedBy { if (it.softwareOnly) 0 else 1 } else list
         }
-        fxInstalled = AudioFx.needed
-        val renderers = NexRenderers(this)
+        val renderers = DefaultRenderersFactory(this)
             .setMediaCodecSelector(selector)
             .setEnableDecoderFallback(dec != 0)
         return ExoPlayer.Builder(this, renderers)
