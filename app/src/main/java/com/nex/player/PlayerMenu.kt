@@ -115,9 +115,13 @@ fun PlayerMenu(
     Box(Modifier.fillMaxSize().clickable(null, null, onClick = onClose)) {
         val land = androidx.compose.ui.platform.LocalConfiguration.current.orientation == 2
         Column(
-            Modifier.align(Alignment.BottomEnd)
-                .then(if (land) Modifier.width(380.dp).fillMaxHeight() else Modifier.fillMaxWidth().fillMaxHeight(0.6f))
-                .background(Brush.verticalGradient(listOf(Color(0x66000000), Color(0xF2000000))))
+            Modifier.align(if (land) Alignment.TopEnd else Alignment.BottomEnd)
+                .then(if (land) Modifier.width(380.dp) else Modifier.fillMaxWidth())
+                // menu ikon: setinggi isinya; halaman lain tetap tinggi agar bisa digulir
+                .then(if (page == 0) Modifier.wrapContentHeight() else Modifier.fillMaxHeight(if (land) 1f else 0.6f))
+                .background(Brush.verticalGradient(
+                    if (land) listOf(Color(0xD9000000), Color(0xD9000000))
+                    else listOf(Color(if (page == 0) 0x00000000 else 0x66000000), Color(0xF2000000))))
                 .clickable(null, null) {}.navigationBarsPadding().padding(12.dp),
         ) {
             val titles = listOf("", "Trek Audio", "Subtitel", "Penyesuaian Sulih Teks", "Aspek Rasio",
@@ -125,7 +129,7 @@ fun PlayerMenu(
             if (page > 0) Row(Modifier.clickable { back() }.padding(vertical = 8.dp)) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali", tint = Color.White)
                 Spacer(Modifier.width(12.dp)); Txt(titles[page], 18)
-            } else Spacer(Modifier.weight(1f))
+            } else Spacer(Modifier.height(if (land) 0.dp else 24.dp))
             when (page) {
                 0 -> listOf(
                     Triple("Trek Audio", Icons.Filled.MusicNote, 1), Triple("Subtitel", Icons.Filled.Subtitles, 2),
@@ -138,7 +142,7 @@ fun PlayerMenu(
                             Column(Modifier.weight(1f).clickable { if (to == 8) onTrim() else page = to },
                                 horizontalAlignment = Alignment.CenterHorizontally) {
                                 Icon(icon, t, Modifier.size(26.dp), tint = Color.White)
-                                Text(t, color = Color.White, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                Text(t, color = Color.White, fontSize = 11.sp, lineHeight = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             }
                         }
                         repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
@@ -563,18 +567,21 @@ private fun Timeline(
     var touchX by remember { mutableFloatStateOf(0f) }
     val scope = rememberCoroutineScope()
     val density = androidx.compose.ui.platform.LocalDensity.current
+    // posisi terbaru disimpan langsung: beberapa gerakan jari bisa datang dalam satu frame
+    val live = remember { floatArrayOf(range.start, range.endInclusive, cover ?: 0f) }
+    SideEffect { live[0] = range.start; live[1] = range.endInclusive; live[2] = cover ?: range.start }
     fun move(dx: Float) {
         val d = dx / width * win
-        val s = latest.start
-        val e = latest.endInclusive
-        val now = latestCover
+        val s = live[0]
+        val e = live[1]
         when {
-            now != null -> onCover((now - d).coerceIn(s, e))
-            mode == 1 -> { val n = (s + d).coerceIn(view, e - 1000f); onRange(n..e, n) }
-            mode == 2 -> { val n = (e + d).coerceIn(s + 1000f, minOf(view + win, dur.toFloat())); onRange(s..n, n) }
+            latestCover != null -> { live[2] = (live[2] - d).coerceIn(s, e); onCover(live[2]) }
+            mode == 1 -> { val n = (s + d).coerceIn(view, e - 1000f); live[0] = n; onRange(n..e, n) }
+            mode == 2 -> { val n = (e + d).coerceIn(s + 1000f, minOf(view + win, dur.toFloat())); live[1] = n; onRange(s..n, n) }
             else -> {
                 val moved = (view - d).coerceIn(0f, dur - win) - view
                 view += moved
+                live[0] = s + moved; live[1] = e + moved
                 onRange((s + moved)..(e + moved), s + moved)
             }
         }
