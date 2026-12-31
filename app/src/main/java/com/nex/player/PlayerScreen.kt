@@ -368,7 +368,7 @@ fun PlayerScreen(act: PlayerActivity, exo: ExoPlayer) {
 
         if (osd.text.isNotEmpty() && !act.inPip) {
             Surface(
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 28.dp),
+                modifier = Modifier.align(Alignment.Center),
                 shape = RoundedCornerShape(20.dp),
                 color = Color(0xE60B1020),
             ) {
